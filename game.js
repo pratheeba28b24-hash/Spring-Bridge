@@ -11,6 +11,11 @@
   const canvas = document.getElementById("game-canvas");
   const ctx = canvas.getContext("2d");
   const hudLevel = document.getElementById("hud-level");
+  const hudTime = document.getElementById("hud-time");
+  const hudSprings = document.getElementById("hud-springs");
+  const hudAttempts = document.getElementById("hud-attempts");
+  const hudProgress = document.getElementById("hud-progress");
+  const hudProgressBar = document.getElementById("hud-progress-bar");
   const hudStatus = document.getElementById("hud-status");
   const btnMenu = document.getElementById("btn-menu");
   const btnSpringMode = document.getElementById("btn-spring-mode");
@@ -51,6 +56,9 @@
     draggingSpring: null,
     hoverPos: null,
     playing: false,
+    timeRemaining: 60,
+    attempts: 1,
+    progressPct: 0,
     keys: {
       left: false,
       right: false,
@@ -88,7 +96,32 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  function resetPlayer() {
+  function updateStatsHUD() {
+    if (hudTime) {
+      const secs = Math.max(0, Math.ceil(state.timeRemaining));
+      hudTime.textContent = `${secs}s`;
+      hudTime.style.color = secs <= 10 ? "#f87171" : "#f8fafc";
+    }
+    if (hudSprings) {
+      hudSprings.textContent = String(state.placeableSprings.length);
+    }
+    if (hudAttempts) {
+      hudAttempts.textContent = String(state.attempts);
+    }
+    if (hudProgress && hudProgressBar) {
+      const startX = (state.level.leftPlatform ? state.level.leftPlatform.x + 80 : 80);
+      const goalX = (state.level.rightPlatform ? state.level.rightPlatform.x + 40 : LOGICAL_WIDTH - 80);
+      const rawPct = ((state.player.x - startX) / Math.max(1, goalX - startX)) * 100;
+      state.progressPct = Math.round(Math.max(0, Math.min(100, rawPct)));
+      hudProgress.textContent = `${state.progressPct}%`;
+      hudProgressBar.style.width = `${state.progressPct}%`;
+    }
+  }
+
+  function resetPlayer(countAttempt = false) {
+    if (countAttempt) {
+      state.attempts += 1;
+    }
     const startPlat = state.level.leftPlatform || { x: 0, y: 340, width: 200 };
     const p = state.player;
     p.x = startPlat.x + Math.min(80, startPlat.width * 0.45);
@@ -366,7 +399,7 @@
     }
   }
 
-  function loadLevel(index) {
+  function loadLevel(index, keepAttempts = false) {
     state.levelIndex = index;
     state.level = window.SpringBridgeLevels.getLevel(index);
     state.simulating = false;
@@ -375,10 +408,15 @@
     );
     state.springs = [];
     state.placeableSprings = [];
-    resetPlayer();
+    state.selectedSpring = null;
+    state.draggingSpring = null;
+    state.timeRemaining = 60;
+    if (!keepAttempts) state.attempts = 1;
+    resetPlayer(false);
 
     hudLevel.textContent = String(state.level.id);
     btnToggleSim.textContent = "Simulate";
+    updateStatsHUD();
     hudStatus.textContent = `Level ${state.level.id}: ${state.level.name} — Click '+ Spring' (B) to place springs.`;
   }
 
@@ -495,7 +533,7 @@
     // Respawn if fallen into the gap/water
     const waterY = state.level.waterLevel || 468;
     if (p.y > waterY + 20) {
-      resetPlayer();
+      resetPlayer(true);
     }
 
     // Update animation state machine
@@ -540,7 +578,14 @@
     }
 
     if (state.playing) {
+      state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+      if (state.timeRemaining === 0) {
+        state.timeRemaining = 60;
+        resetPlayer(true);
+        hudStatus.textContent = "Time's up! Attempt restarted.";
+      }
       updatePlayer(dt);
+      updateStatsHUD();
     }
 
     updatePlaceableSprings(dt);
