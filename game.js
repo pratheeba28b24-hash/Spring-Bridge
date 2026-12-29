@@ -123,18 +123,29 @@
     if (hudTime) {
       const secs = Math.max(0, Math.ceil(state.timeRemaining));
       hudTime.textContent = `${secs}s`;
-      hudTime.style.color = secs <= 10 ? "#f87171" : "#f8fafc";
+      hudTime.classList.toggle("time-warning", secs <= 10 && state.gameState === "playing");
     }
     if (hudSprings) {
       const limit = state.level.springLimit;
-      hudSprings.textContent = limit
-        ? `${state.placeableSprings.length}/${limit}`
-        : String(state.placeableSprings.length);
-      hudSprings.style.color =
-        limit && state.placeableSprings.length >= limit ? "#fbbf24" : "#f8fafc";
+      if (limit) {
+        const left = Math.max(0, limit - state.placeableSprings.length);
+        hudSprings.textContent = `${left}/${limit} left`;
+        hudSprings.style.color = left === 0 ? "#fbbf24" : "#f8fafc";
+      } else {
+        hudSprings.textContent = `${state.placeableSprings.length} (∞)`;
+        hudSprings.style.color = "#f8fafc";
+      }
     }
     if (hudAttempts) {
-      hudAttempts.textContent = String(state.attempts);
+      const maxAtt = state.level.id === 1 ? null : 5;
+      if (maxAtt) {
+        const rem = Math.max(0, maxAtt - (state.attempts - 1));
+        hudAttempts.textContent = `${rem}/${maxAtt} left`;
+        hudAttempts.style.color = rem <= 1 ? "#f87171" : "#f8fafc";
+      } else {
+        hudAttempts.textContent = `${state.attempts} (∞)`;
+        hudAttempts.style.color = "#f8fafc";
+      }
     }
     if (hudProgress && hudProgressBar) {
       const startX = (state.level.leftPlatform ? state.level.leftPlatform.x + 80 : 80);
@@ -149,6 +160,11 @@
   function resetPlayer(countAttempt = false) {
     if (countAttempt) {
       state.attempts += 1;
+      if (state.level.id !== 1 && state.attempts > 5) {
+        setGameState("lost");
+        hudStatus.textContent = "Out of attempts! Try again.";
+        return;
+      }
     }
     const p = state.player;
     if (state.activeCheckpoint) {
