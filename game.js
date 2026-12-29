@@ -1443,12 +1443,26 @@
     } else if (nextState === "won") {
       const secs = Math.max(0, Math.ceil(state.timeRemaining));
       const limit = state.level.springLimit || 6;
+      const springsUsed = state.placeableSprings.length;
+      const extraAttempts = Math.max(0, state.attempts - 1);
+
+      const landingPoints = 250;
+      const timeBonus = secs * 10;
+      const springBonus = Math.max(0, limit - springsUsed) * 60;
+      const attemptPenalty = extraAttempts * 50;
+      const finalScore = Math.max(0, landingPoints + timeBonus + springBonus - attemptPenalty);
+
       let stars = 1;
       if (state.attempts <= 2 && secs >= 15) stars += 1;
-      if (state.placeableSprings.length <= limit && state.attempts === 1) stars += 1;
+      if (springsUsed <= limit && state.attempts === 1) stars += 1;
       const starText = "★".repeat(stars) + "☆".repeat(3 - stars);
-      const score = secs * 10 + Math.max(0, limit - state.placeableSprings.length) * 50 + (state.attempts === 1 ? 100 : 0);
-      wonSummary.textContent = `${starText}  •  Score: ${score}  •  Time: ${secs}s  •  Springs: ${state.placeableSprings.length}  •  Attempts: ${state.attempts}`;
+
+      wonSummary.innerHTML =
+        `<div style="font-size:1.3rem;color:#fde047;margin-bottom:6px;">${starText} — ${finalScore} pts</div>` +
+        `<div style="font-size:0.82rem;color:#cbd5e1;line-height:1.6;">` +
+        `Landing: +${landingPoints} &nbsp;|&nbsp; Time (${secs}s): +${timeBonus}<br>` +
+        `Springs (${springsUsed}/${limit}): +${springBonus} &nbsp;|&nbsp; Fails (${extraAttempts}): -${attemptPenalty}` +
+        `</div>`;
       const titleWon = document.getElementById("title-won");
       const hasNext = state.levelIndex + 1 < window.SpringBridgeLevels.all.length;
       if (titleWon) {
@@ -1459,8 +1473,8 @@
       btnNextLevel.classList.toggle("hidden", !hasNext);
       modalWon.classList.remove("hidden");
       hudStatus.textContent = hasNext
-        ? `Level ${state.level.id} complete! ${starText} (Score: ${score})`
-        : `All 5 levels conquered! ${starText} (Final Score: ${score})`;
+        ? `Level ${state.level.id} complete! ${starText} (Score: ${finalScore})`
+        : `All 5 levels conquered! ${starText} (Final Score: ${finalScore})`;
     } else if (nextState === "lost") {
       modalLost.classList.remove("hidden");
       hudStatus.textContent = "Time ran out — try again!";
