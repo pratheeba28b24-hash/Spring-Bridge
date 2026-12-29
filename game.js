@@ -19,6 +19,7 @@
   const hudStatus = document.getElementById("hud-status");
   const btnMenu = document.getElementById("btn-menu");
   const btnSound = document.getElementById("btn-sound");
+  const btnPause = document.getElementById("btn-pause");
   const btnSpringMode = document.getElementById("btn-spring-mode");
   const springStrengthInput = document.getElementById("spring-strength");
   const springStrengthLabel = document.getElementById("spring-strength-label");
@@ -861,6 +862,9 @@
   }
 
   function update(dt) {
+    // Freeze all physics, timers, and animations while paused
+    if (state.gameState === "paused") return;
+
     state.elapsed += dt;
 
     // Drift clouds gently across the sky
@@ -1748,7 +1752,28 @@
     state.tutorialAdjusted = true;
     updateStrengthUI();
   });
-  btnReset.addEventListener("click", () => loadLevel(state.levelIndex));
+  function confirmAndRestart() {
+    SFX.click();
+    if (state.gameState === "playing" || state.gameState === "paused") {
+      const ok = window.confirm("Restart this level? Current progress will be lost.");
+      if (!ok) return;
+    }
+    startGame(state.levelIndex);
+  }
+
+  if (btnPause) {
+    btnPause.addEventListener("click", () => {
+      if (state.gameState === "playing") {
+        SFX.click();
+        setGameState("paused");
+      } else if (state.gameState === "paused") {
+        SFX.click();
+        setGameState("playing");
+      }
+    });
+  }
+
+  btnReset.addEventListener("click", confirmAndRestart);
 
   // Canvas spring placement, repositioning & removal
   canvas.addEventListener("mousedown", (e) => {
@@ -1831,7 +1856,7 @@
 
   // Pause / Win / Loss overlay buttons
   btnResume.addEventListener("click", () => setGameState("playing"));
-  btnPauseRestart.addEventListener("click", () => startGame(state.levelIndex));
+  btnPauseRestart.addEventListener("click", confirmAndRestart);
   btnPauseMenu.addEventListener("click", showLanding);
   btnNextLevel.addEventListener("click", () => {
     const nextIdx = (state.levelIndex + 1) % window.SpringBridgeLevels.all.length;
