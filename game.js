@@ -102,6 +102,9 @@
       scaleY: 1,
     },
     dust: [],
+    confetti: [],
+    shakeTime: 0,
+    shakeIntensity: 0,
   };
 
   // Precomputed clouds for consistent smooth motion
@@ -598,6 +601,7 @@
           p.scaleX = 1.28;
           p.scaleY = 0.74;
           spawnLandingDust(p.x + p.width * 0.5, solid.y);
+          if (impactVy > 480) triggerScreenShake(4, 0.14);
         }
 
         // Safe landing detection (tighter threshold on Level 4+)
@@ -747,6 +751,33 @@
     }
   }
 
+  function triggerScreenShake(intensity = 6, duration = 0.22) {
+    state.shakeIntensity = Math.max(state.shakeIntensity, intensity);
+    state.shakeTime = Math.max(state.shakeTime, duration);
+  }
+
+  function spawnConfetti() {
+    const colors = ["#38bdf8", "#facc15", "#4ade80", "#f472b6", "#a78bfa", "#fb923c"];
+    state.confetti = [];
+    const cx = LOGICAL_WIDTH * 0.5;
+    const cy = LOGICAL_HEIGHT * 0.42;
+    for (let i = 0; i < 65; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 120 + Math.random() * 280;
+      state.confetti.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 120,
+        size: 5 + Math.random() * 5,
+        color: colors[i % colors.length],
+        rot: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 10,
+        life: 1.8 + Math.random() * 1.2,
+      });
+    }
+  }
+
   function update(dt) {
     state.elapsed += dt;
 
@@ -809,6 +840,22 @@
       } else {
         obs.y = obs.baseY + offset;
       }
+    }
+
+    if (state.shakeTime > 0) {
+      state.shakeTime = Math.max(0, state.shakeTime - dt);
+      if (state.shakeTime === 0) state.shakeIntensity = 0;
+    }
+
+    // Update celebration confetti
+    for (let i = state.confetti.length - 1; i >= 0; i--) {
+      const cf = state.confetti[i];
+      cf.vy += 320 * dt;
+      cf.x += cf.vx * dt;
+      cf.y += cf.vy * dt;
+      cf.rot += cf.rotSpeed * dt;
+      cf.life -= dt;
+      if (cf.life <= 0) state.confetti.splice(i, 1);
     }
 
     if (state.gameState === "playing") {
@@ -1411,12 +1458,30 @@
   }
 
   function render() {
+    ctx.save();
+    if (state.shakeTime > 0 && state.shakeIntensity > 0) {
+      const sx = (Math.random() - 0.5) * 2 * state.shakeIntensity;
+      const sy = (Math.random() - 0.5) * 2 * state.shakeIntensity;
+      ctx.translate(sx, sy);
+    }
+
     renderBackground();
     renderGravityZones();
     if (state.showGrid) renderGrid();
     renderLevel();
     renderPlaceableSprings();
     renderPlayer();
+
+    // Celebration confetti particles
+    for (const cf of state.confetti) {
+      ctx.save();
+      ctx.translate(cf.x, cf.y);
+      ctx.rotate(cf.rot);
+      ctx.fillStyle = cf.color;
+      ctx.globalAlpha = Math.min(1, cf.life);
+      ctx.fillRect(-cf.size * 0.5, -cf.size * 0.3, cf.size, cf.size * 0.6);
+      ctx.restore();
+    }
 
     // Floating bounce combo callout above the player
     if (state.comboTimer > 0 && state.comboText) {
@@ -1432,6 +1497,7 @@
       ctx.fillText(state.comboText, cx, cy);
       ctx.restore();
     }
+    ctx.restore();
   }
 
   function closeAllModals() {
@@ -1488,6 +1554,7 @@
       }
       btnNextLevel.classList.toggle("hidden", !hasNext);
       modalWon.classList.remove("hidden");
+      spawnConfetti();
       hudStatus.textContent = hasNext
         ? `Level ${state.level.id} complete! ${starText} (Score: ${finalScore})`
         : `All 5 levels conquered! ${starText} (Final Score: ${finalScore})`;
