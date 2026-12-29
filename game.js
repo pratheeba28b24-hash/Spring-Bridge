@@ -77,6 +77,9 @@
     tutorialAdjusted: false,
     timeRemaining: 60,
     attempts: 1,
+    bounceCombo: 0,
+    comboTimer: 0,
+    comboText: "",
     progressPct: 0,
     keys: {
       left: false,
@@ -303,9 +306,16 @@
         );
         const rad = ((s.angleDeg || 0) * Math.PI) / 180;
 
+        // Bounce combination bonus when chaining springs mid-air
+        state.bounceCombo = Math.min(4, state.bounceCombo + 1);
+        state.comboTimer = 1.4;
+        const comboMult = 1 + (state.bounceCombo - 1) * 0.1;
+        state.comboText =
+          state.bounceCombo > 1 ? `Combo ×${state.bounceCombo}!` : "";
+
         p.y = padTop - p.height;
-        p.vx += Math.sin(rad) * launchSpeed * 0.65;
-        p.vy = -Math.cos(rad) * launchSpeed;
+        p.vx += Math.sin(rad) * launchSpeed * comboMult * 0.65;
+        p.vy = -Math.cos(rad) * launchSpeed * comboMult;
         p.grounded = false;
         p.animState = "jumping";
         p.scaleX = 0.78;
@@ -371,13 +381,40 @@
     ctx.restore();
   }
 
+  function drawTrajectoryPreview(x, y, strengthLevel, angleDeg) {
+    const preset = getSpringPreset(strengthLevel);
+    const compressionPx = 28 * 0.72;
+    const speed = Math.abs(
+      window.SpringBridgePhysics.calculateSpringLaunch(preset.k, compressionPx, 1, 0)
+    );
+    const rad = (angleDeg * Math.PI) / 180;
+    const vx = Math.sin(rad) * speed * 0.65;
+    const vy = -Math.cos(rad) * speed;
+    const g = window.SpringBridgePhysics.gravity;
+
+    ctx.save();
+    ctx.fillStyle = preset.cap;
+    for (let i = 1; i <= 14; i++) {
+      const t = i * 0.085;
+      const px = x + vx * t;
+      const py = y - 28 + vy * t + 0.5 * g * t * t;
+      if (py > (state.level.waterLevel || 468) + 10) break;
+      const alpha = Math.max(0.15, 0.85 - i * 0.05);
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function renderPlaceableSprings() {
     for (const s of state.placeableSprings) {
       const preset = getSpringPreset(s.strengthLevel);
       const curHeight = s.baseHeight * Math.max(0.35, 1 - s.compression * 0.65);
       drawCoilSpring(s.x, s.y, s.width, curHeight, preset, 1, s.angleDeg || 0, false);
 
-      // Highlight selected spring
+      // Highlight selected spring and show its trajectory preview
       if (s === state.selectedSpring && state.springMode) {
         ctx.save();
         ctx.strokeStyle = "#fde047";
@@ -385,15 +422,20 @@
         ctx.setLineDash([4, 3]);
         ctx.strokeRect(s.x - s.width * 0.65, s.y - s.baseHeight - 8, s.width * 1.3, s.baseHeight + 12);
         ctx.restore();
+        drawTrajectoryPreview(s.x, s.y, s.strengthLevel, s.angleDeg || 0);
       }
     }
 
-    // Placement preview ghost with valid/invalid feedback
+    // Placement preview ghost with valid/invalid feedback & trajectory arc
     if (state.playing && state.springMode && state.hoverPos && !state.draggingSpring) {
       const snapped = getSnappedSpringPos(state.hoverPos.x, state.hoverPos.y);
       const valid = isSpringPositionValid(snapped.x, snapped.y);
       const preset = getSpringPreset(state.springStrength);
       drawCoilSpring(snapped.x, snapped.y, 44, 28, preset, valid ? 0.65 : 0.45, state.springAngleDeg, !valid);
+
+      if (valid) {
+        drawTrajectoryPreview(snapped.x, snapped.y, state.springStrength, state.springAngleDeg);
+      }
 
       ctx.save();
       ctx.translate(snapped.x, snapped.y);
@@ -563,10 +605,25 @@
       }
     }
 
-    // Respawn if fallen into the gap/water
+    // Respawn if fallen into the gap/water (penalize missed landings on non-practice levels)
     const waterY = state.level.waterLevel || 468;
     if (p.y > waterY + 20) {
+      state.bounceCombo = 0;
+      state.comboText = "";
+      if (state.level.id !== 1) {
+        state.timeRemaining = Math.max(0, state.timeRemaining - 5);
+        hudStatus.textContent = "Missed landing! (-5s penalty) Respawned.";
+      }
       resetPlayer(true);
+    }
+
+    // Reset bounce combo when safely grounded
+    if (p.grounded && state.bounceCombo > 0) {
+      state.bounceCombo = 0;
+    }
+    if (state.comboTimer > 0) {
+      state.comboTimer -= dt;
+      if (state.comboTimer <= 0) state.comboText = "";
     }
 
     // Update animation state machine
@@ -1195,6 +1252,21 @@
     renderLevel();
     renderPlaceableSprings();
     renderPlayer();
+
+    // Floating bounce combo callout above the player
+    if (state.comboTimer > 0 && state.comboText) {
+      ctx.save();
+      ctx.font = "900 16px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fde047";
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 3;
+      const cx = state.player.x + state.player.width * 0.5;
+      const cy = state.player.y - 16 - (1.4 - state.comboTimer) * 18;
+      ctx.strokeText(state.comboText, cx, cy);
+      ctx.fillText(state.comboText, cx, cy);
+      ctx.restore();
+    }
   }
 
   function closeAllModals() {
