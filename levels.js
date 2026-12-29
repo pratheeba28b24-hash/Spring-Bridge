@@ -12,6 +12,8 @@
       width: 960,
       height: 540,
       waterLevel: 468,
+      timeLimit: 60,
+      springLimit: null, // unlimited for tutorial practice
       leftPlatform: { x: 0, y: 350, width: 320, height: 190 },
       rightPlatform: { x: 520, y: 350, width: 440, height: 190 },
       platforms: [
@@ -30,6 +32,8 @@
       width: 960,
       height: 540,
       waterLevel: 486,
+      timeLimit: 45,
+      springLimit: 4,
       leftPlatform: { x: 0, y: 340, width: 170, height: 200 },
       rightPlatform: { x: 790, y: 320, width: 170, height: 220, isDestination: true },
       platforms: [
@@ -55,6 +59,8 @@
       width: 960,
       height: 540,
       waterLevel: 472,
+      timeLimit: 55,
+      springLimit: 5,
       leftPlatform: { x: 0, y: 320, width: 160, height: 220 },
       rightPlatform: { x: 800, y: 350, width: 160, height: 190 },
       platforms: [

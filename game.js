@@ -122,7 +122,12 @@
       hudTime.style.color = secs <= 10 ? "#f87171" : "#f8fafc";
     }
     if (hudSprings) {
-      hudSprings.textContent = String(state.placeableSprings.length);
+      const limit = state.level.springLimit;
+      hudSprings.textContent = limit
+        ? `${state.placeableSprings.length}/${limit}`
+        : String(state.placeableSprings.length);
+      hudSprings.style.color =
+        limit && state.placeableSprings.length >= limit ? "#fbbf24" : "#f8fafc";
     }
     if (hudAttempts) {
       hudAttempts.textContent = String(state.attempts);
@@ -429,7 +434,7 @@
     state.placeableSprings = [];
     state.selectedSpring = null;
     state.draggingSpring = null;
-    state.timeRemaining = 60;
+    state.timeRemaining = state.level.timeLimit || 60;
     if (!keepAttempts) state.attempts = 1;
     resetPlayer(false);
 
@@ -545,11 +550,15 @@
       const hitX = p.x < obs.x + obs.width - 4 && p.x + p.width > obs.x + 4;
       const hitY = p.y < obs.y + obs.height - 2 && p.y + p.height > obs.y + 4;
       if (hitX && hitY) {
+        // Collision penalty: deduct 5s on non-practice levels
+        if (state.level.id !== 1) {
+          state.timeRemaining = Math.max(0, state.timeRemaining - 5);
+        }
         resetPlayer(true);
         hudStatus.textContent =
           obs.type === "mover"
-            ? "Hit a moving hazard! Respawned safely at start."
-            : "Hit spikes! Respawned safely at start.";
+            ? "Hit a moving hazard! (-5s penalty) Respawned."
+            : "Hit spikes! (-5s penalty) Respawned.";
         return;
       }
     }
@@ -637,6 +646,9 @@
       const offset = Math.sin(state.elapsed * (obs.speed || 2) + (obs.phase || 0)) * (obs.range || 50);
       if (obs.axis === "x") {
         obs.x = obs.baseX + offset;
+      } else if (obs.axis === "xy") {
+        obs.x = obs.baseX + offset;
+        obs.y = obs.baseY + Math.cos(state.elapsed * (obs.speed || 2) + (obs.phase || 0)) * (obs.range || 40) * 0.6;
       } else {
         obs.y = obs.baseY + offset;
       }
@@ -1173,11 +1185,17 @@
       hudStatus.textContent = "Game paused.";
     } else if (nextState === "won") {
       const secs = Math.max(0, Math.ceil(state.timeRemaining));
-      wonSummary.textContent = `Time left: ${secs}s  •  Springs: ${state.placeableSprings.length}  •  Attempts: ${state.attempts}`;
+      const limit = state.level.springLimit || 6;
+      let stars = 1;
+      if (state.attempts <= 2 && secs >= 15) stars += 1;
+      if (state.placeableSprings.length <= limit && state.attempts === 1) stars += 1;
+      const starText = "★".repeat(stars) + "☆".repeat(3 - stars);
+      const score = secs * 10 + Math.max(0, limit - state.placeableSprings.length) * 50 + (state.attempts === 1 ? 100 : 0);
+      wonSummary.textContent = `${starText}  •  Score: ${score}  •  Time: ${secs}s  •  Springs: ${state.placeableSprings.length}  •  Attempts: ${state.attempts}`;
       const hasNext = state.levelIndex + 1 < window.SpringBridgeLevels.all.length;
       btnNextLevel.classList.toggle("hidden", !hasNext);
       modalWon.classList.remove("hidden");
-      hudStatus.textContent = `Level ${state.level.id} complete!`;
+      hudStatus.textContent = `Level ${state.level.id} complete! ${starText} (Score: ${score})`;
     } else if (nextState === "lost") {
       modalLost.classList.remove("hidden");
       hudStatus.textContent = "Time ran out — try again!";
@@ -1260,6 +1278,11 @@
       state.springAngleDeg = hit.angleDeg || 0;
     } else {
       const snapped = getSnappedSpringPos(raw.x, raw.y);
+      const limit = state.level.springLimit;
+      if (limit && state.placeableSprings.length >= limit) {
+        hudStatus.textContent = `Spring limit reached (${limit}/${limit})! Right-click a spring to remove it.`;
+        return;
+      }
       if (isSpringPositionValid(snapped.x, snapped.y)) {
         const s = createPlaceableSpring(
           snapped.x,
