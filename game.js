@@ -485,7 +485,9 @@
     // Combine platforms and solid crate obstacles for solid collision resolution
     const platforms = state.level.platforms || [state.level.leftPlatform, state.level.rightPlatform];
     const obstacles = state.level.obstacles || [];
-    const solids = platforms.concat(obstacles.filter((o) => o.type !== "spikes"));
+    const solids = platforms.concat(
+      obstacles.filter((o) => o.type !== "spikes" && o.type !== "mover")
+    );
 
     // Solid AABB collision detection & resolution
     for (const solid of solids) {
@@ -537,14 +539,17 @@
       }
     }
 
-    // Hazard obstacle collisions (spikes)
+    // Hazard obstacle collisions (spikes & moving hazards)
     for (const obs of obstacles) {
-      if (obs.type !== "spikes") continue;
+      if (obs.type !== "spikes" && obs.type !== "mover") continue;
       const hitX = p.x < obs.x + obs.width - 4 && p.x + p.width > obs.x + 4;
-      const hitY = p.y < obs.y + obs.height && p.y + p.height > obs.y + 4;
+      const hitY = p.y < obs.y + obs.height - 2 && p.y + p.height > obs.y + 4;
       if (hitX && hitY) {
-        resetPlayer();
-        hudStatus.textContent = "Hit spikes! Respawned safely at start.";
+        resetPlayer(true);
+        hudStatus.textContent =
+          obs.type === "mover"
+            ? "Hit a moving hazard! Respawned safely at start."
+            : "Hit spikes! Respawned safely at start.";
         return;
       }
     }
@@ -620,6 +625,20 @@
       c.x += c.speed * dt;
       if (c.x - 90 * c.scale > LOGICAL_WIDTH) {
         c.x = -90 * c.scale;
+      }
+    }
+
+    // Update moving obstacles
+    const obstacles = state.level.obstacles || [];
+    for (const obs of obstacles) {
+      if (obs.type !== "mover") continue;
+      if (obs.baseX === undefined) obs.baseX = obs.x;
+      if (obs.baseY === undefined) obs.baseY = obs.y;
+      const offset = Math.sin(state.elapsed * (obs.speed || 2) + (obs.phase || 0)) * (obs.range || 50);
+      if (obs.axis === "x") {
+        obs.x = obs.baseX + offset;
+      } else {
+        obs.y = obs.baseY + offset;
       }
     }
 
@@ -923,8 +942,9 @@
       ctx.restore();
     }
 
-    // Obstacles (solid crates & hazard spikes)
+    // Obstacles (solid crates, hazard spikes & moving hazards)
     const obstacles = state.level.obstacles || [];
+    const warnPulse = 0.55 + Math.sin(state.elapsed * 7) * 0.45;
     for (const obs of obstacles) {
       if (obs.type === "spikes") {
         const count = Math.max(2, Math.floor(obs.width / 12));
@@ -942,6 +962,32 @@
           ctx.fill();
           ctx.stroke();
         }
+        // Pulsing hazard warning indicator above spikes
+        ctx.save();
+        ctx.globalAlpha = warnPulse;
+        ctx.fillStyle = "#fbbf24";
+        ctx.font = "bold 13px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("⚠", obs.x + obs.width * 0.5, obs.y - 6);
+        ctx.restore();
+      } else if (obs.type === "mover") {
+        // Moving spiked hazard block
+        ctx.save();
+        ctx.fillStyle = "#dc2626";
+        ctx.strokeStyle = "#fef08a";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(obs.x, obs.y, obs.width, obs.height, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner hazard stripe / warning icon
+        ctx.fillStyle = "#fef08a";
+        ctx.font = "bold 15px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("⚠", obs.x + obs.width * 0.5, obs.y + obs.height * 0.5 + 1);
+        ctx.restore();
       } else {
         ctx.fillStyle = "#b45309";
         ctx.strokeStyle = "#451a03";
