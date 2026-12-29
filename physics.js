@@ -30,7 +30,74 @@
       };
     },
 
-    step(nodes, springs, dt, iterations = 4) {
+    resolveCollisions(nodes, platforms, bounds, radius = 6) {
+      const bounce = 0.25;
+      const friction = 0.85;
+
+      for (const node of nodes) {
+        if (node.pinned) continue;
+
+        // World boundary collisions
+        if (node.x - radius < 0) {
+          const vx = node.x - node.oldX;
+          node.x = radius;
+          node.oldX = node.x + vx * bounce;
+        } else if (node.x + radius > bounds.width) {
+          const vx = node.x - node.oldX;
+          node.x = bounds.width - radius;
+          node.oldX = node.x + vx * bounce;
+        }
+
+        if (node.y - radius < 0) {
+          const vy = node.y - node.oldY;
+          node.y = radius;
+          node.oldY = node.y + vy * bounce;
+        } else if (node.y + radius > bounds.height) {
+          const vy = node.y - node.oldY;
+          node.y = bounds.height - radius;
+          node.oldY = node.y + vy * bounce;
+        }
+
+        // Platform AABB collisions
+        for (const plat of platforms) {
+          const closestX = Math.max(plat.x, Math.min(node.x, plat.x + plat.width));
+          const closestY = Math.max(plat.y, Math.min(node.y, plat.y + plat.height));
+          const dx = node.x - closestX;
+          const dy = node.y - closestY;
+          const distSq = dx * dx + dy * dy;
+
+          if (distSq >= radius * radius) continue;
+
+          const overlapLeft = node.x + radius - plat.x;
+          const overlapRight = plat.x + plat.width - (node.x - radius);
+          const overlapTop = node.y + radius - plat.y;
+          const overlapBottom = plat.y + plat.height - (node.y - radius);
+          const minOverlap = Math.min(overlapLeft, overlapRight, overlapTop, overlapBottom);
+
+          if (minOverlap === overlapTop) {
+            const vx = node.x - node.oldX;
+            const vy = node.y - node.oldY;
+            node.y = plat.y - radius;
+            node.oldY = node.y + vy * bounce;
+            node.oldX = node.x - vx * friction;
+          } else if (minOverlap === overlapBottom) {
+            const vy = node.y - node.oldY;
+            node.y = plat.y + plat.height + radius;
+            node.oldY = node.y + vy * bounce;
+          } else if (minOverlap === overlapLeft) {
+            const vx = node.x - node.oldX;
+            node.x = plat.x - radius;
+            node.oldX = node.x + vx * bounce;
+          } else {
+            const vx = node.x - node.oldX;
+            node.x = plat.x + plat.width + radius;
+            node.oldX = node.x + vx * bounce;
+          }
+        }
+      }
+    },
+
+    step(nodes, springs, dt, iterations = 4, environment = null) {
       const dtSq = dt * dt;
 
       // Verlet integration
@@ -44,7 +111,7 @@
         node.y += vy + this.gravity * dtSq;
       }
 
-      // Spring constraint relaxation
+      // Spring constraint relaxation & collision resolution
       for (let i = 0; i < iterations; i++) {
         for (const spring of springs) {
           const dx = spring.b.x - spring.a.x;
@@ -63,6 +130,10 @@
             spring.b.x -= offsetX;
             spring.b.y -= offsetY;
           }
+        }
+
+        if (environment) {
+          this.resolveCollisions(nodes, environment.platforms, environment.bounds);
         }
       }
     },
