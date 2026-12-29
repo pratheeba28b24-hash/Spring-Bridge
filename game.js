@@ -45,6 +45,10 @@
   const btnWonMenu = document.getElementById("btn-won-menu");
   const btnLostRetry = document.getElementById("btn-lost-retry");
   const btnLostMenu = document.getElementById("btn-lost-menu");
+  const tutorialBanner = document.getElementById("tutorial-banner");
+  const tutorialStepEl = document.getElementById("tutorial-step");
+  const tutorialTextEl = document.getElementById("tutorial-text");
+  const tutorialDismiss = document.getElementById("tutorial-dismiss");
   const levelGrid = document.getElementById("level-grid");
   const settingGrid = document.getElementById("setting-grid");
   const settingSound = document.getElementById("setting-sound");
@@ -69,6 +73,8 @@
     hoverPos: null,
     gameState: "start", // start | playing | paused | won | lost
     playing: false,
+    tutorialDismissed: false,
+    tutorialAdjusted: false,
     timeRemaining: 60,
     attempts: 1,
     progressPct: 0,
@@ -579,6 +585,33 @@
     }
   }
 
+  function updateTutorialBanner() {
+    if (!tutorialBanner) return;
+    if (state.gameState !== "playing" || state.level.id !== 1 || state.tutorialDismissed) {
+      tutorialBanner.classList.add("hidden");
+      return;
+    }
+
+    tutorialBanner.classList.remove("hidden");
+    if (!state.springMode && state.placeableSprings.length === 0) {
+      tutorialStepEl.textContent = "Step 1/4";
+      tutorialTextEl.innerHTML =
+        "Click <strong>+ Spring</strong> (or press <strong>B</strong>) to select a spring.";
+    } else if (state.placeableSprings.length === 0) {
+      tutorialStepEl.textContent = "Step 2/4";
+      tutorialTextEl.innerHTML =
+        "Click near the gap edge to place your spring on the platform.";
+    } else if (!state.tutorialAdjusted) {
+      tutorialStepEl.textContent = "Step 3/4";
+      tutorialTextEl.innerHTML =
+        "Adjust <strong>Strength (1–4)</strong> and press <strong>Q/E</strong> to angle it toward GOAL →.";
+    } else {
+      tutorialStepEl.textContent = "Step 4/4";
+      tutorialTextEl.innerHTML =
+        "Move with <strong>A/D</strong> or Arrows and land <strong>safely</strong> on the green GOAL platform!";
+    }
+  }
+
   function update(dt) {
     state.elapsed += dt;
 
@@ -591,23 +624,31 @@
     }
 
     if (state.gameState === "playing") {
+      // Allow unlimited practice attempts on Level 1
       state.timeRemaining = Math.max(0, state.timeRemaining - dt);
       if (state.timeRemaining === 0) {
-        setGameState("lost");
-        return;
+        if (state.level.id === 1) {
+          state.timeRemaining = 60;
+          resetPlayer(true);
+          hudStatus.textContent = "Practice mode — timer reset. Keep trying!";
+        } else {
+          setGameState("lost");
+          return;
+        }
       }
       updatePlayer(dt);
       updateStatsHUD();
+      updateTutorialBanner();
 
-      // Level completion detection (reach the goal flag on the right platform)
+      // Level completion detection: require safe landing on the destination platform
       const rightPlat = state.level.rightPlatform;
       if (rightPlat) {
-        const goalX = rightPlat.x + Math.min(72, rightPlat.width * 0.5);
-        const goalY = rightPlat.y;
         const p = state.player;
-        const reachedX = p.x + p.width >= goalX - 18 && p.x <= goalX + 18;
-        const reachedY = p.y + p.height >= goalY - 64 && p.y <= goalY + 8;
-        if (reachedX && reachedY) {
+        const onRightPlat =
+          p.grounded &&
+          p.x + p.width > rightPlat.x + 8 &&
+          p.x < rightPlat.x + rightPlat.width;
+        if (onRightPlat) {
           setGameState("won");
         }
       }
@@ -1148,8 +1189,16 @@
       ? "Spring Mode ON — Click to place a spring, right-click a spring to remove."
       : "Spring Mode OFF — A/D or Arrows to move, Space to jump.";
   });
+  if (tutorialDismiss) {
+    tutorialDismiss.addEventListener("click", () => {
+      state.tutorialDismissed = true;
+      tutorialBanner.classList.add("hidden");
+    });
+  }
+
   springStrengthInput.addEventListener("input", () => {
     state.springStrength = parseInt(springStrengthInput.value, 10) || 2;
+    state.tutorialAdjusted = true;
     updateStrengthUI();
   });
   btnReset.addEventListener("click", () => loadLevel(state.levelIndex));
@@ -1273,12 +1322,15 @@
     if (state.playing && state.springMode) {
       if (e.code === "KeyQ") {
         state.springAngleDeg = Math.max(-45, state.springAngleDeg - 15);
+        state.tutorialAdjusted = true;
         if (state.selectedSpring) state.selectedSpring.angleDeg = state.springAngleDeg;
       } else if (e.code === "KeyE") {
         state.springAngleDeg = Math.min(45, state.springAngleDeg + 15);
+        state.tutorialAdjusted = true;
         if (state.selectedSpring) state.selectedSpring.angleDeg = state.springAngleDeg;
       } else if (["Digit1", "Digit2", "Digit3", "Digit4"].includes(e.code)) {
         state.springStrength = parseInt(e.code.replace("Digit", ""), 10);
+        state.tutorialAdjusted = true;
         springStrengthInput.value = String(state.springStrength);
         updateStrengthUI();
         if (state.selectedSpring) state.selectedSpring.strengthLevel = state.springStrength;
