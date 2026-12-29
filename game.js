@@ -805,10 +805,28 @@
     ctx.fillStyle = "#4ade80";
     ctx.fillRect(p.x, p.y, p.width, 4);
 
-    // Crisp outline for clear collision edge readability
-    ctx.strokeStyle = "rgba(15, 23, 42, 0.45)";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(p.x, p.y, p.width, p.height);
+    // Highlight destination platform with a glowing edge and GOAL label
+    if (p.isDestination || p === state.level.rightPlatform) {
+      const pulse = 0.55 + Math.sin(state.elapsed * 4) * 0.25;
+      ctx.save();
+      ctx.strokeStyle = `rgba(74, 222, 128, ${pulse})`;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(p.x + 1, p.y + 1, p.width - 2, 12);
+
+      // Subtle glowing aura above the destination surface
+      const aura = ctx.createLinearGradient(0, p.y - 26, 0, p.y);
+      aura.addColorStop(0, "rgba(74, 222, 128, 0)");
+      aura.addColorStop(1, `rgba(74, 222, 128, ${pulse * 0.28})`);
+      ctx.fillStyle = aura;
+      ctx.fillRect(p.x, p.y - 26, p.width, 26);
+
+      // Clear GOAL badge
+      ctx.font = "bold 12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#dcfce7";
+      ctx.fillText("GOAL →", p.x + Math.min(72, p.width * 0.5), p.y - 72);
+      ctx.restore();
+    }
   }
 
   function renderLevel() {

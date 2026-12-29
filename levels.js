@@ -12,18 +12,16 @@
       width: 960,
       height: 540,
       waterLevel: 468,
-      leftPlatform: { x: 0, y: 340, width: 220, height: 200 },
-      rightPlatform: { x: 740, y: 340, width: 220, height: 200 },
+      leftPlatform: { x: 0, y: 350, width: 320, height: 190 },
+      rightPlatform: { x: 520, y: 350, width: 440, height: 190 },
       platforms: [
-        { x: 0, y: 340, width: 220, height: 200 },
-        { x: 740, y: 340, width: 220, height: 200 },
+        { x: 0, y: 350, width: 320, height: 190 },
+        { x: 520, y: 350, width: 440, height: 190, isDestination: true },
       ],
-      obstacles: [
-        { x: 775, y: 304, width: 32, height: 36, type: "crate" },
-      ],
+      obstacles: [],
       anchors: [
-        { x: 220, y: 340 },
-        { x: 740, y: 340 },
+        { x: 320, y: 350 },
+        { x: 520, y: 350 },
       ],
     },
     {
