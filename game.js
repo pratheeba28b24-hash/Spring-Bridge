@@ -1634,10 +1634,13 @@
         state.unlockedUpTo = Math.min(window.SpringBridgeLevels.all.length, state.level.id + 1);
       }
 
+      const timeLimit = state.level.timeLimit || 60;
+      const elapsedSec = Math.max(1, Math.round(timeLimit - secs));
       wonSummary.innerHTML =
         `<div style="font-size:1.3rem;color:#fde047;margin-bottom:6px;">${starText} — ${finalScore} pts</div>` +
         `<div style="font-size:0.82rem;color:#cbd5e1;line-height:1.6;">` +
-        `Landing: +${landingPoints} &nbsp;|&nbsp; Time (${secs}s): +${timeBonus}<br>` +
+        `Completed in <strong>${elapsedSec}s</strong> (${secs}s left)<br>` +
+        `Landing: +${landingPoints} &nbsp;|&nbsp; Time Bonus: +${timeBonus}<br>` +
         `Springs (${springsUsed}/${limit}): +${springBonus} &nbsp;|&nbsp; Fails (${extraAttempts}): -${attemptPenalty}` +
         `</div>`;
       const titleWon = document.getElementById("title-won");
@@ -1656,7 +1659,14 @@
         : `All 5 levels conquered! ${starText} (Final Score: ${finalScore})`;
     } else if (nextState === "lost") {
       modalLost.classList.remove("hidden");
-      hudStatus.textContent = "Time ran out — try again!";
+      SFX.hit();
+      stopMusic();
+      const lostTitle = document.getElementById("title-lost");
+      if (lostTitle) {
+        lostTitle.textContent =
+          state.timeRemaining <= 0 ? "Time's Up!" : "Out of Attempts!";
+      }
+      hudStatus.textContent = "Level failed — press Try Again to retry.";
     }
   }
 
