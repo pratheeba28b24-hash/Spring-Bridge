@@ -79,6 +79,42 @@
         { x: 830, y: 260 },
       ],
     },
+    {
+      id: 4,
+      name: "Clockwork Gauntlet",
+      width: 960,
+      height: 540,
+      waterLevel: 496,
+      timeLimit: 70,
+      springLimit: 6,
+      leftPlatform: { x: 0, y: 370, width: 120, height: 170 },
+      rightPlatform: { x: 840, y: 250, width: 120, height: 290, isDestination: true },
+      platforms: [
+        { x: 0, y: 370, width: 120, height: 170 },
+        { x: 185, y: 340, width: 135, height: 24, floating: true },
+        // Narrow passage ceiling & floor deck
+        { x: 370, y: 185, width: 150, height: 24, floating: true },
+        { x: 370, y: 315, width: 160, height: 24, floating: true },
+        // Upper stepping island
+        { x: 585, y: 285, width: 95, height: 24, floating: true, moving: { axis: "y", range: 45, speed: 1.8, phase: 0.6 } },
+        // Final elevated destination
+        { x: 840, y: 250, width: 120, height: 290, isDestination: true },
+      ],
+      obstacles: [
+        // Dangerous floor sections (spikes)
+        { x: 225, y: 322, width: 42, height: 18, type: "spikes" },
+        { x: 430, y: 297, width: 38, height: 18, type: "spikes" },
+        // Rotating obstacle (spinner)
+        { x: 342, y: 245, width: 20, height: 20, type: "spinner", radius: 46, speed: 2.3, angle: 0 },
+        // Moving barrier gate
+        { x: 745, y: 230, width: 22, height: 86, type: "mover", axis: "y", range: 65, speed: 2.1, phase: 1.2 },
+      ],
+      anchors: [
+        { x: 120, y: 370 },
+        { x: 450, y: 315 },
+        { x: 840, y: 250 },
+      ],
+    },
   ];
 
   function getLevel(index) {

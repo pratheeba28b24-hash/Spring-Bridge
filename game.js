@@ -533,7 +533,7 @@
     const platforms = state.level.platforms || [state.level.leftPlatform, state.level.rightPlatform];
     const obstacles = state.level.obstacles || [];
     const solids = platforms.concat(
-      obstacles.filter((o) => o.type !== "spikes" && o.type !== "mover")
+      obstacles.filter((o) => o.type !== "spikes" && o.type !== "mover" && o.type !== "spinner")
     );
 
     // Solid AABB collision detection & resolution
@@ -586,8 +586,31 @@
       }
     }
 
-    // Hazard obstacle collisions (spikes & moving hazards)
+    // Hazard obstacle collisions (spikes, moving hazards & rotating spinners)
     for (const obs of obstacles) {
+      if (obs.type === "spinner") {
+        const ang = obs.angle || 0;
+        const r = obs.radius || 44;
+        const pcx = p.x + p.width * 0.5;
+        const pcy = p.y + p.height * 0.5;
+        // Sample points along the rotating bar
+        let hit = false;
+        for (let t = -1; t <= 1; t += 0.25) {
+          const sx = obs.x + Math.cos(ang) * r * t;
+          const sy = obs.y + Math.sin(ang) * r * t;
+          if (Math.hypot(pcx - sx, pcy - sy) < 16) {
+            hit = true;
+            break;
+          }
+        }
+        if (hit) {
+          if (state.level.id !== 1) state.timeRemaining = Math.max(0, state.timeRemaining - 5);
+          resetPlayer(true);
+          hudStatus.textContent = "Hit a rotating obstacle! (-5s penalty) Respawned.";
+          return;
+        }
+        continue;
+      }
       if (obs.type !== "spikes" && obs.type !== "mover") continue;
       const hitX = p.x < obs.x + obs.width - 4 && p.x + p.width > obs.x + 4;
       const hitY = p.y < obs.y + obs.height - 2 && p.y + p.height > obs.y + 4;
@@ -721,9 +744,13 @@
       }
     }
 
-    // Update moving obstacles
+    // Update moving obstacles & rotating spinners
     const obstacles = state.level.obstacles || [];
     for (const obs of obstacles) {
+      if (obs.type === "spinner") {
+        obs.angle = (obs.angle || 0) + (obs.speed || 2) * dt;
+        continue;
+      }
       if (obs.type !== "mover") continue;
       if (obs.baseX === undefined) obs.baseX = obs.x;
       if (obs.baseY === undefined) obs.baseY = obs.y;
@@ -1093,6 +1120,34 @@
         ctx.textBaseline = "middle";
         ctx.fillText("⚠", obs.x + obs.width * 0.5, obs.y + obs.height * 0.5 + 1);
         ctx.restore();
+      } else if (obs.type === "spinner") {
+        const r = obs.radius || 44;
+        ctx.save();
+        ctx.translate(obs.x, obs.y);
+        ctx.rotate(obs.angle || 0);
+        // Rotating bar
+        ctx.fillStyle = "#ef4444";
+        ctx.strokeStyle = "#fef08a";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-r, -6, r * 2, 12, 6);
+        ctx.fill();
+        ctx.stroke();
+        // End caps
+        ctx.fillStyle = "#facc15";
+        ctx.beginPath();
+        ctx.arc(-r + 4, 0, 5, 0, Math.PI * 2);
+        ctx.arc(r - 4, 0, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        // Center hub
+        ctx.fillStyle = "#1e293b";
+        ctx.strokeStyle = "#f8fafc";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(obs.x, obs.y, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
       } else {
         ctx.fillStyle = "#b45309";
         ctx.strokeStyle = "#451a03";
