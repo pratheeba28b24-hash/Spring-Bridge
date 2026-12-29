@@ -33,6 +33,18 @@
   const modalInstructions = document.getElementById("modal-instructions");
   const modalLevels = document.getElementById("modal-levels");
   const modalSettings = document.getElementById("modal-settings");
+  const modalPaused = document.getElementById("modal-paused");
+  const modalWon = document.getElementById("modal-won");
+  const modalLost = document.getElementById("modal-lost");
+  const wonSummary = document.getElementById("won-summary");
+  const btnResume = document.getElementById("btn-resume");
+  const btnPauseRestart = document.getElementById("btn-pause-restart");
+  const btnPauseMenu = document.getElementById("btn-pause-menu");
+  const btnNextLevel = document.getElementById("btn-next-level");
+  const btnWonReplay = document.getElementById("btn-won-replay");
+  const btnWonMenu = document.getElementById("btn-won-menu");
+  const btnLostRetry = document.getElementById("btn-lost-retry");
+  const btnLostMenu = document.getElementById("btn-lost-menu");
   const levelGrid = document.getElementById("level-grid");
   const settingGrid = document.getElementById("setting-grid");
   const settingSound = document.getElementById("setting-sound");
@@ -55,6 +67,7 @@
     selectedSpring: null,
     draggingSpring: null,
     hoverPos: null,
+    gameState: "start", // start | playing | paused | won | lost
     playing: false,
     timeRemaining: 60,
     attempts: 1,
@@ -577,15 +590,27 @@
       }
     }
 
-    if (state.playing) {
+    if (state.gameState === "playing") {
       state.timeRemaining = Math.max(0, state.timeRemaining - dt);
       if (state.timeRemaining === 0) {
-        state.timeRemaining = 60;
-        resetPlayer(true);
-        hudStatus.textContent = "Time's up! Attempt restarted.";
+        setGameState("lost");
+        return;
       }
       updatePlayer(dt);
       updateStatsHUD();
+
+      // Level completion detection (reach the goal flag on the right platform)
+      const rightPlat = state.level.rightPlatform;
+      if (rightPlat) {
+        const goalX = rightPlat.x + Math.min(72, rightPlat.width * 0.5);
+        const goalY = rightPlat.y;
+        const p = state.player;
+        const reachedX = p.x + p.width >= goalX - 18 && p.x <= goalX + 18;
+        const reachedY = p.y + p.height >= goalY - 64 && p.y <= goalY + 8;
+        if (reachedX && reachedY) {
+          setGameState("won");
+        }
+      }
     }
 
     updatePlaceableSprings(dt);
@@ -815,6 +840,30 @@
       renderPlatform(p);
     }
 
+    // Goal flag on the right platform
+    if (state.level.rightPlatform) {
+      const rp = state.level.rightPlatform;
+      const fx = rp.x + Math.min(72, rp.width * 0.5);
+      const fy = rp.y;
+      ctx.save();
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(fx, fy);
+      ctx.lineTo(fx, fy - 62);
+      ctx.stroke();
+
+      const wave = Math.sin(state.elapsed * 5) * 4;
+      ctx.fillStyle = "#22c55e";
+      ctx.beginPath();
+      ctx.moveTo(fx + 2, fy - 60);
+      ctx.lineTo(fx + 32, fy - 50 + wave);
+      ctx.lineTo(fx + 2, fy - 38);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
     // Obstacles (solid crates & hazard spikes)
     const obstacles = state.level.obstacles || [];
     for (const obs of obstacles) {
@@ -999,6 +1048,35 @@
     modalInstructions.classList.add("hidden");
     modalLevels.classList.add("hidden");
     modalSettings.classList.add("hidden");
+    modalPaused.classList.add("hidden");
+    modalWon.classList.add("hidden");
+    modalLost.classList.add("hidden");
+  }
+
+  function setGameState(nextState) {
+    state.gameState = nextState;
+    state.playing = nextState === "playing";
+    closeAllModals();
+
+    if (nextState === "start") {
+      state.simulating = false;
+      btnToggleSim.textContent = "Simulate";
+      landingScreen.classList.remove("hidden", "fade-out");
+      hudStatus.textContent = "Ready — press Play to start building.";
+    } else if (nextState === "paused") {
+      modalPaused.classList.remove("hidden");
+      hudStatus.textContent = "Game paused.";
+    } else if (nextState === "won") {
+      const secs = Math.max(0, Math.ceil(state.timeRemaining));
+      wonSummary.textContent = `Time left: ${secs}s  •  Springs: ${state.placeableSprings.length}  •  Attempts: ${state.attempts}`;
+      const hasNext = state.levelIndex + 1 < window.SpringBridgeLevels.all.length;
+      btnNextLevel.classList.toggle("hidden", !hasNext);
+      modalWon.classList.remove("hidden");
+      hudStatus.textContent = `Level ${state.level.id} complete!`;
+    } else if (nextState === "lost") {
+      modalLost.classList.remove("hidden");
+      hudStatus.textContent = "Time ran out — try again!";
+    }
   }
 
   function openModal(modal) {
@@ -1007,18 +1085,13 @@
   }
 
   function showLanding() {
-    state.playing = false;
-    state.simulating = false;
-    btnToggleSim.textContent = "Simulate";
-    closeAllModals();
-    landingScreen.classList.remove("hidden", "fade-out");
-    hudStatus.textContent = "Ready — press Play to start building.";
+    setGameState("start");
   }
 
   function startGame(index = state.levelIndex) {
     closeAllModals();
-    state.playing = true;
     loadLevel(index);
+    setGameState("playing");
     landingScreen.classList.add("fade-out");
     setTimeout(() => {
       landingScreen.classList.add("hidden");
@@ -1137,6 +1210,19 @@
     btn.addEventListener("click", closeAllModals);
   });
 
+  // Pause / Win / Loss overlay buttons
+  btnResume.addEventListener("click", () => setGameState("playing"));
+  btnPauseRestart.addEventListener("click", () => startGame(state.levelIndex));
+  btnPauseMenu.addEventListener("click", showLanding);
+  btnNextLevel.addEventListener("click", () => {
+    const nextIdx = (state.levelIndex + 1) % window.SpringBridgeLevels.all.length;
+    startGame(nextIdx);
+  });
+  btnWonReplay.addEventListener("click", () => startGame(state.levelIndex));
+  btnWonMenu.addEventListener("click", showLanding);
+  btnLostRetry.addEventListener("click", () => startGame(state.levelIndex));
+  btnLostMenu.addEventListener("click", showLanding);
+
   // Settings listeners
   settingGrid.addEventListener("change", () => {
     state.showGrid = settingGrid.checked;
@@ -1157,7 +1243,12 @@
     if (e.code === "ArrowLeft" || e.code === "KeyA") state.keys.left = true;
     if (e.code === "ArrowRight" || e.code === "KeyD") state.keys.right = true;
     if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") state.keys.jump = true;
-    if (e.code === "KeyR" && state.playing) loadLevel(state.levelIndex);
+    if (e.code === "KeyR" && (state.gameState === "playing" || state.gameState === "paused")) {
+      startGame(state.levelIndex);
+    }
+    if ((e.code === "KeyP" || e.code === "Escape") && (state.gameState === "playing" || state.gameState === "paused")) {
+      setGameState(state.gameState === "playing" ? "paused" : "playing");
+    }
     if (e.code === "KeyB" && state.playing) btnSpringMode.click();
 
     // Spring adjustment hotkeys (rotate Q/E, strength 1-4, delete)

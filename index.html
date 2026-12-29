@@ -162,6 +162,44 @@
           </div>
         </div>
       </div>
+
+      <!-- Paused Overlay -->
+      <div id="modal-paused" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="title-paused">
+        <div class="modal-card" style="text-align: center;">
+          <h2 id="title-paused" style="margin-bottom: 10px;">Paused</h2>
+          <p style="color: #cbd5e1; font-size: 0.92rem; margin-bottom: 18px;">Take a breather or adjust your strategy.</p>
+          <div class="modal-actions" style="justify-content: center; gap: 10px;">
+            <button id="btn-resume" class="hud-btn primary" type="button">Resume</button>
+            <button id="btn-pause-restart" class="hud-btn" type="button">Restart</button>
+            <button id="btn-pause-menu" class="hud-btn" type="button">Menu</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Won Overlay -->
+      <div id="modal-won" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="title-won">
+        <div class="modal-card" style="text-align: center;">
+          <h2 id="title-won" style="color: #4ade80; margin-bottom: 8px;">Level Complete!</h2>
+          <p id="won-summary" style="color: #cbd5e1; font-size: 0.92rem; margin-bottom: 18px;">Great engineering!</p>
+          <div class="modal-actions" style="justify-content: center; gap: 10px;">
+            <button id="btn-next-level" class="hud-btn primary" type="button">Next Level</button>
+            <button id="btn-won-replay" class="hud-btn" type="button">Replay</button>
+            <button id="btn-won-menu" class="hud-btn" type="button">Menu</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Lost Overlay -->
+      <div id="modal-lost" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="title-lost">
+        <div class="modal-card" style="text-align: center;">
+          <h2 id="title-lost" style="color: #f87171; margin-bottom: 8px;">Time's Up!</h2>
+          <p style="color: #cbd5e1; font-size: 0.92rem; margin-bottom: 18px;">You ran out of time. Try again!</p>
+          <div class="modal-actions" style="justify-content: center; gap: 10px;">
+            <button id="btn-lost-retry" class="hud-btn primary" type="button">Try Again</button>
+            <button id="btn-lost-menu" class="hud-btn" type="button">Menu</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <footer id="hud-bottom">
