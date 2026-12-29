@@ -78,6 +78,8 @@
     tutorialAdjusted: false,
     timeRemaining: 60,
     attempts: 1,
+    unlockedUpTo: 1,
+    completedLevels: {},
     activeCheckpoint: null,
     bounceCombo: 0,
     comboTimer: 0,
@@ -1619,6 +1621,15 @@
       if (springsUsed <= limit && state.attempts === 1) stars += 1;
       const starText = "★".repeat(stars) + "☆".repeat(3 - stars);
 
+      // Save session progression & unlock next level sequentially
+      const prevBest = state.completedLevels[state.level.id];
+      if (!prevBest || finalScore > prevBest.score) {
+        state.completedLevels[state.level.id] = { stars, score: finalScore, time: secs };
+      }
+      if (state.level.id >= state.unlockedUpTo) {
+        state.unlockedUpTo = Math.min(window.SpringBridgeLevels.all.length, state.level.id + 1);
+      }
+
       wonSummary.innerHTML =
         `<div style="font-size:1.3rem;color:#fde047;margin-bottom:6px;">${starText} — ${finalScore} pts</div>` +
         `<div style="font-size:0.82rem;color:#cbd5e1;line-height:1.6;">` +
@@ -1667,11 +1678,30 @@
   function populateLevelGrid() {
     levelGrid.innerHTML = "";
     window.SpringBridgeLevels.all.forEach((lvl, idx) => {
+      const unlocked = lvl.id <= state.unlockedUpTo;
+      const record = state.completedLevels[lvl.id];
       const card = document.createElement("button");
       card.type = "button";
-      card.className = "level-card";
-      card.innerHTML = `<span class="lvl-num">Level ${lvl.id}</span><span class="lvl-name">${lvl.name}</span>`;
-      card.addEventListener("click", () => startGame(idx));
+      card.className = "level-card" + (!unlocked ? " locked" : record ? " completed" : "");
+      card.disabled = !unlocked;
+
+      const meta = !unlocked
+        ? "🔒 Locked"
+        : record
+          ? `${"★".repeat(record.stars)}${"☆".repeat(3 - record.stars)} • ${record.score} pts`
+          : "Play →";
+
+      card.innerHTML =
+        `<span class="lvl-num">Level ${lvl.id}</span>` +
+        `<span class="lvl-name">${lvl.name}</span>` +
+        `<span class="lvl-meta">${meta}</span>`;
+
+      if (unlocked) {
+        card.addEventListener("click", () => {
+          SFX.click();
+          startGame(idx);
+        });
+      }
       levelGrid.appendChild(card);
     });
   }

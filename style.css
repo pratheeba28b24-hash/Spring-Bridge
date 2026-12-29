@@ -572,6 +572,28 @@ body {
   color: #cbd5e1;
 }
 
+.level-card .lvl-meta {
+  font-size: 0.72rem;
+  color: #fde047;
+  margin-top: 2px;
+}
+
+.level-card.locked {
+  opacity: 0.5;
+  cursor: not-allowed;
+  border-color: #334155;
+}
+
+.level-card.locked:hover {
+  transform: none;
+  border-color: #334155;
+  background: #1e293b;
+}
+
+.level-card.completed {
+  border-color: #4ade80;
+}
+
 .settings-list {
   display: flex;
   flex-direction: column;
