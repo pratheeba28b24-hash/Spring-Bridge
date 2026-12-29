@@ -30,6 +30,15 @@
     </header>
 
     <div id="canvas-wrapper">
+      <!-- Professional Loading Screen -->
+      <div id="loading-screen" class="loading-screen" aria-label="Loading Spring Bridge">
+        <div class="loading-card">
+          <div class="loading-title">Spring Bridge</div>
+          <div class="loading-track"><div class="loading-bar"></div></div>
+          <div class="loading-sub">Loading physics engine &amp; levels…</div>
+        </div>
+      </div>
+
       <canvas id="game-canvas" width="960" height="540">
         Your browser does not support the HTML5 canvas element.
       </canvas>
@@ -116,11 +125,12 @@
             <button class="modal-close" data-close-modal type="button" aria-label="Close">×</button>
           </div>
           <ul class="modal-list">
-            <li><strong>Build:</strong> Connect anchor points across the gap using spring beams.</li>
-            <li><strong>Physics:</strong> Every beam obeys Hooke's law — balance tension and support!</li>
-            <li><strong>Simulate:</strong> Press <em>Simulate</em> to test how your bridge holds under gravity.</li>
-            <li><strong>Reset:</strong> Press <em>Reset</em> anytime to rebuild the current level.</li>
+            <li><strong>Build:</strong> Press <em>+ Spring</em> (<code>B</code>) and click to place springs.</li>
+            <li><strong>Adjust:</strong> Use Strength (<code>1–4</code>), rotate (<code>Q/E</code>), drag to move, right-click to remove.</li>
+            <li><strong>Move:</strong> <code>A/D</code> or Arrows to run, <code>Space/W/Up</code> to jump, or use mobile touch controls.</li>
+            <li><strong>Pause/Reset:</strong> Press <code>P</code>/<code>Esc</code> to pause, <code>R</code> to restart.</li>
           </ul>
+          <p class="credits-line">Credits: Built with HTML5 Canvas, CSS3 &amp; Web Audio API — <strong>Spring Bridge</strong></p>
           <div class="modal-actions">
             <button class="hud-btn primary" data-close-modal type="button">Got it</button>
           </div>

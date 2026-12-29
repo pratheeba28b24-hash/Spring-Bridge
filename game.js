@@ -1968,4 +1968,13 @@
   loadLevel(0);
   hudStatus.textContent = "Ready — press Play to start building.";
   requestAnimationFrame(gameLoop);
+
+  // Smoothly fade out the loading screen once initialized
+  const loadingScreen = document.getElementById("loading-screen");
+  if (loadingScreen) {
+    setTimeout(() => {
+      loadingScreen.classList.add("fade-out");
+      setTimeout(() => loadingScreen.classList.add("hidden"), 420);
+    }, 850);
+  }
 })();
