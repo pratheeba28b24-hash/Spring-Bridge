@@ -512,10 +512,25 @@
     const jumpImpulse = -470;
     const physics = window.SpringBridgePhysics;
 
-    // Horizontal & vertical acceleration + gravity via core physics engine
+    // Check if the player is inside a changing gravity zone
+    const baseGravity = physics.gravity;
+    let activeGravScale = 1;
+    const zones = state.level.gravityZones || [];
+    const pcx = p.x + p.width * 0.5;
+    const pcy = p.y + p.height * 0.5;
+    for (const z of zones) {
+      if (pcx >= z.x && pcx <= z.x + z.width && pcy >= z.y && pcy <= z.y + z.height) {
+        activeGravScale = z.scale;
+        break;
+      }
+    }
+
+    // Horizontal & vertical acceleration + zone-scaled gravity via core physics engine
     const dir = (state.keys.right ? 1 : 0) - (state.keys.left ? 1 : 0);
     if (dir !== 0) p.facing = dir;
+    physics.gravity = baseGravity * activeGravScale;
     physics.applyBodyForces(p, dt, dir);
+    physics.gravity = baseGravity;
 
     // Jump input
     if (state.keys.jump && p.grounded) {
@@ -1354,8 +1369,34 @@
     ctx.restore();
   }
 
+  function renderGravityZones() {
+    const zones = state.level.gravityZones || [];
+    for (const z of zones) {
+      const isLow = z.scale < 1;
+      ctx.save();
+      ctx.fillStyle = isLow
+        ? "rgba(34, 211, 238, 0.14)"
+        : "rgba(244, 114, 182, 0.14)";
+      ctx.strokeStyle = isLow
+        ? "rgba(34, 211, 238, 0.45)"
+        : "rgba(244, 114, 182, 0.45)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.fillRect(z.x, z.y, z.width, z.height);
+      ctx.strokeRect(z.x, z.y, z.width, z.height);
+      ctx.setLineDash([]);
+
+      ctx.font = "bold 12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = isLow ? "#67e8f9" : "#f9a8d4";
+      ctx.fillText(z.label, z.x + z.width * 0.5, z.y + 22);
+      ctx.restore();
+    }
+  }
+
   function render() {
     renderBackground();
+    renderGravityZones();
     if (state.showGrid) renderGrid();
     renderLevel();
     renderPlaceableSprings();
@@ -1408,10 +1449,18 @@
       const starText = "★".repeat(stars) + "☆".repeat(3 - stars);
       const score = secs * 10 + Math.max(0, limit - state.placeableSprings.length) * 50 + (state.attempts === 1 ? 100 : 0);
       wonSummary.textContent = `${starText}  •  Score: ${score}  •  Time: ${secs}s  •  Springs: ${state.placeableSprings.length}  •  Attempts: ${state.attempts}`;
+      const titleWon = document.getElementById("title-won");
       const hasNext = state.levelIndex + 1 < window.SpringBridgeLevels.all.length;
+      if (titleWon) {
+        titleWon.textContent = hasNext
+          ? "Level Complete!"
+          : "🏆 You Beat Spring Bridge!";
+      }
       btnNextLevel.classList.toggle("hidden", !hasNext);
       modalWon.classList.remove("hidden");
-      hudStatus.textContent = `Level ${state.level.id} complete! ${starText} (Score: ${score})`;
+      hudStatus.textContent = hasNext
+        ? `Level ${state.level.id} complete! ${starText} (Score: ${score})`
+        : `All 5 levels conquered! ${starText} (Final Score: ${score})`;
     } else if (nextState === "lost") {
       modalLost.classList.remove("hidden");
       hudStatus.textContent = "Time ran out — try again!";

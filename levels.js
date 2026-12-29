@@ -149,6 +149,10 @@
       checkpoints: [
         { x: 438, y: 270 },
       ],
+      gravityZones: [
+        { x: 115, y: 40, width: 205, height: 460, scale: 0.55, label: "▲ LOW G" },
+        { x: 525, y: 40, width: 170, height: 460, scale: 1.35, label: "▼ HIGH G" },
+      ],
       anchors: [
         { x: 105, y: 380 },
         { x: 414, y: 270 },
