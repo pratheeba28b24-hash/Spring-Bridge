@@ -40,6 +40,27 @@
     level: null,
     nodes: [],
     springs: [],
+    playing: false,
+    keys: {
+      left: false,
+      right: false,
+      jump: false,
+    },
+    player: {
+      x: 80,
+      y: 280,
+      vx: 0,
+      vy: 0,
+      width: 28,
+      height: 40,
+      facing: 1,
+      grounded: false,
+      animState: "standing", // standing | jumping | flying | landing
+      landTimer: 0,
+      scaleX: 1,
+      scaleY: 1,
+    },
+    dust: [],
   };
 
   // Precomputed clouds for consistent smooth motion
@@ -57,6 +78,22 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
+  function resetPlayer() {
+    const startPlat = state.level.leftPlatform || { x: 0, y: 340, width: 200 };
+    const p = state.player;
+    p.x = startPlat.x + Math.min(80, startPlat.width * 0.45);
+    p.y = startPlat.y - p.height;
+    p.vx = 0;
+    p.vy = 0;
+    p.facing = 1;
+    p.grounded = true;
+    p.animState = "standing";
+    p.landTimer = 0;
+    p.scaleX = 1;
+    p.scaleY = 1;
+    state.dust = [];
+  }
+
   function loadLevel(index) {
     state.levelIndex = index;
     state.level = window.SpringBridgeLevels.getLevel(index);
@@ -65,10 +102,143 @@
       window.SpringBridgePhysics.createNode(a.x, a.y, true)
     );
     state.springs = [];
+    resetPlayer();
 
     hudLevel.textContent = String(state.level.id);
     btnToggleSim.textContent = "Simulate";
-    hudStatus.textContent = `Level ${state.level.id}: ${state.level.name} — ready.`;
+    hudStatus.textContent = `Level ${state.level.id}: ${state.level.name} — Use A/D or Arrow keys to move, Space/W/Up to jump.`;
+  }
+
+  function spawnLandingDust(x, y) {
+    for (let i = 0; i < 6; i++) {
+      state.dust.push({
+        x: x + (Math.random() - 0.5) * 18,
+        y: y - 2,
+        vx: (Math.random() - 0.5) * 90,
+        vy: -20 - Math.random() * 45,
+        life: 0.35 + Math.random() * 0.2,
+        maxLife: 0.55,
+        radius: 3 + Math.random() * 3,
+      });
+    }
+  }
+
+  function updatePlayer(dt) {
+    const p = state.player;
+    const moveSpeed = 240;
+    const accel = p.grounded ? 1800 : 1000;
+    const friction = p.grounded ? 1400 : 200;
+    const jumpImpulse = -470;
+    const gravity = window.SpringBridgePhysics.gravity;
+
+    // Horizontal movement
+    const dir = (state.keys.right ? 1 : 0) - (state.keys.left ? 1 : 0);
+    if (dir !== 0) {
+      p.vx += dir * accel * dt;
+      p.vx = Math.max(-moveSpeed, Math.min(moveSpeed, p.vx));
+      p.facing = dir;
+    } else {
+      const decel = friction * dt;
+      if (Math.abs(p.vx) <= decel) p.vx = 0;
+      else p.vx -= Math.sign(p.vx) * decel;
+    }
+
+    // Jump input
+    if (state.keys.jump && p.grounded) {
+      p.vy = jumpImpulse;
+      p.grounded = false;
+      p.animState = "jumping";
+      p.scaleX = 0.82;
+      p.scaleY = 1.24;
+    }
+
+    // Apply gravity
+    p.vy += gravity * dt;
+
+    // Integrate position
+    const prevGrounded = p.grounded;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.grounded = false;
+
+    // Keep inside horizontal world bounds
+    if (p.x < 0) {
+      p.x = 0;
+      p.vx = 0;
+    } else if (p.x + p.width > LOGICAL_WIDTH) {
+      p.x = LOGICAL_WIDTH - p.width;
+      p.vx = 0;
+    }
+
+    // Platform collisions (top/bottom/sides)
+    const platforms = state.level.platforms || [state.level.leftPlatform, state.level.rightPlatform];
+    for (const plat of platforms) {
+      const overlapX = p.x < plat.x + plat.width && p.x + p.width > plat.x;
+      const overlapY = p.y < plat.y + plat.height && p.y + p.height > plat.y;
+      if (!overlapX || !overlapY) continue;
+
+      const overlapTop = p.y + p.height - plat.y;
+      const overlapBottom = plat.y + plat.height - p.y;
+      const overlapLeft = p.x + p.width - plat.x;
+      const overlapRight = plat.x + plat.width - p.x;
+      const minOverlap = Math.min(overlapTop, overlapBottom, overlapLeft, overlapRight);
+
+      if (minOverlap === overlapTop && p.vy >= 0) {
+        p.y = plat.y - p.height;
+        if (!prevGrounded && p.vy > 120) {
+          p.landTimer = 0.16;
+          p.scaleX = 1.28;
+          p.scaleY = 0.74;
+          spawnLandingDust(p.x + p.width * 0.5, plat.y);
+        }
+        p.vy = 0;
+        p.grounded = true;
+      } else if (minOverlap === overlapBottom && p.vy < 0) {
+        p.y = plat.y + plat.height;
+        p.vy = 0;
+      } else if (minOverlap === overlapLeft) {
+        p.x = plat.x - p.width;
+        p.vx = 0;
+      } else if (minOverlap === overlapRight) {
+        p.x = plat.x + plat.width;
+        p.vx = 0;
+      }
+    }
+
+    // Respawn if fallen into the gap/water
+    const waterY = state.level.waterLevel || 468;
+    if (p.y > waterY + 20) {
+      resetPlayer();
+    }
+
+    // Update animation state machine
+    if (p.landTimer > 0) {
+      p.landTimer -= dt;
+      p.animState = "landing";
+    } else if (!p.grounded) {
+      p.animState = p.vy < -60 ? "jumping" : "flying";
+    } else {
+      p.animState = "standing";
+    }
+
+    // Smoothly return squash-and-stretch to neutral
+    p.scaleX += (1 - p.scaleX) * Math.min(1, dt * 12);
+    p.scaleY += (1 - p.scaleY) * Math.min(1, dt * 12);
+
+    // Update dust particles
+    for (let i = state.dust.length - 1; i >= 0; i--) {
+      const d = state.dust[i];
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.life -= dt;
+      if (d.life <= 0) state.dust.splice(i, 1);
+    }
+
+    // Track position & velocity in HUD status bar
+    if (state.playing) {
+      hudStatus.textContent =
+        `State: ${p.animState.toUpperCase()}  |  Pos: (${Math.round(p.x)}, ${Math.round(p.y)})  |  Vel: (${Math.round(p.vx)}, ${Math.round(p.vy)})  |  A/D or Arrows to move, Space to jump`;
+    }
   }
 
   function update(dt) {
@@ -80,6 +250,10 @@
       if (c.x - 90 * c.scale > LOGICAL_WIDTH) {
         c.x = -90 * c.scale;
       }
+    }
+
+    if (state.playing) {
+      updatePlayer(dt);
     }
 
     if (!state.simulating) return;
@@ -330,10 +504,126 @@
     }
   }
 
+  function renderPlayer() {
+    const p = state.player;
+    const cx = p.x + p.width * 0.5;
+    const bottomY = p.y + p.height;
+
+    // Landing dust puffs
+    for (const d of state.dust) {
+      const alpha = Math.max(0, d.life / d.maxLife);
+      ctx.fillStyle = `rgba(241, 245, 249, ${alpha * 0.8})`;
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.save();
+    ctx.translate(cx, bottomY);
+
+    // Subtle idle breathing for standing animation
+    let breathY = 0;
+    if (p.animState === "standing" && Math.abs(p.vx) < 10) {
+      breathY = Math.sin(state.elapsed * 4.5) * 1.5;
+    }
+
+    // Dynamic tilt when flying
+    const tilt =
+      p.animState === "flying" || p.animState === "jumping"
+        ? (p.vx / 240) * 0.16
+        : 0;
+    ctx.rotate(tilt);
+    ctx.scale(p.facing * p.scaleX, p.scaleY);
+
+    // Animated scarf/cape
+    const wave =
+      p.animState === "flying" || p.animState === "jumping"
+        ? Math.sin(state.elapsed * 18) * 6
+        : Math.sin(state.elapsed * 5) * 2;
+    ctx.fillStyle = "#f43f5e";
+    ctx.beginPath();
+    ctx.moveTo(-4, -22 + breathY);
+    ctx.quadraticCurveTo(-18, -20 + wave, -24, -10 + wave * 1.2);
+    ctx.lineTo(-18, -4 + wave);
+    ctx.quadraticCurveTo(-10, -14 + breathY, -4, -16 + breathY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Legs (animated by state)
+    const walkSwing =
+      p.grounded && Math.abs(p.vx) > 10 ? Math.sin(state.elapsed * 16) * 6 : 0;
+    const legLift = p.animState === "jumping" || p.animState === "flying" ? 5 : 0;
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+
+    ctx.beginPath();
+    ctx.moveTo(-5, -12);
+    ctx.lineTo(-6 - walkSwing, -2 - legLift);
+    ctx.moveTo(5, -12);
+    ctx.lineTo(6 + walkSwing, -2 - (legLift ? 2 : 0));
+    ctx.stroke();
+
+    // Torso (vibrant engineer jacket)
+    ctx.fillStyle = "#2563eb";
+    ctx.beginPath();
+    ctx.roundRect(-10, -26 + breathY, 20, 17, 6);
+    ctx.fill();
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Arms (raised during jump/fly)
+    const armAngle =
+      p.animState === "jumping"
+        ? -2.2
+        : p.animState === "flying"
+          ? -1.4
+          : Math.sin(state.elapsed * 4.5) * 0.12;
+    ctx.save();
+    ctx.translate(6, -21 + breathY);
+    ctx.rotate(armAngle);
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(9, 6);
+    ctx.stroke();
+    ctx.restore();
+
+    // Head
+    ctx.fillStyle = "#fde68a";
+    ctx.beginPath();
+    ctx.arc(0, -33 + breathY, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Hardhat / helmet
+    ctx.fillStyle = "#f59e0b";
+    ctx.beginPath();
+    ctx.arc(0, -36 + breathY, 10.5, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#fbbf24";
+    ctx.fillRect(-12, -37 + breathY, 24, 3.5);
+
+    // Eye (faces forward)
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.arc(4, -32 + breathY, 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
   function render() {
     renderBackground();
     if (state.showGrid) renderGrid();
     renderLevel();
+    renderPlayer();
   }
 
   function closeAllModals() {
@@ -348,6 +638,7 @@
   }
 
   function showLanding() {
+    state.playing = false;
     state.simulating = false;
     btnToggleSim.textContent = "Simulate";
     closeAllModals();
@@ -357,6 +648,7 @@
 
   function startGame(index = state.levelIndex) {
     closeAllModals();
+    state.playing = true;
     loadLevel(index);
     landingScreen.classList.add("fade-out");
     setTimeout(() => {
@@ -421,6 +713,23 @@
   settingGravity.addEventListener("change", () => {
     const scale = parseFloat(settingGravity.value) || 1;
     window.SpringBridgePhysics.gravity = 9.81 * 60 * scale;
+  });
+
+  // Keyboard movement controls
+  window.addEventListener("keydown", (e) => {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+      e.preventDefault();
+    }
+    if (e.code === "ArrowLeft" || e.code === "KeyA") state.keys.left = true;
+    if (e.code === "ArrowRight" || e.code === "KeyD") state.keys.right = true;
+    if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") state.keys.jump = true;
+    if (e.code === "KeyR" && state.playing) loadLevel(state.levelIndex);
+  });
+
+  window.addEventListener("keyup", (e) => {
+    if (e.code === "ArrowLeft" || e.code === "KeyA") state.keys.left = false;
+    if (e.code === "ArrowRight" || e.code === "KeyD") state.keys.right = false;
+    if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") state.keys.jump = false;
   });
 
   window.addEventListener("resize", configureCanvas);
