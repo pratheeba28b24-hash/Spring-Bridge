@@ -18,6 +18,7 @@
   const hudProgressBar = document.getElementById("hud-progress-bar");
   const hudStatus = document.getElementById("hud-status");
   const btnMenu = document.getElementById("btn-menu");
+  const btnSound = document.getElementById("btn-sound");
   const btnSpringMode = document.getElementById("btn-spring-mode");
   const springStrengthInput = document.getElementById("spring-strength");
   const springStrengthLabel = document.getElementById("spring-strength-label");
@@ -114,6 +115,82 @@
     { x: 670, y: 92, scale: 1.15, speed: 15 },
     { x: 880, y: 64, scale: 0.72, speed: 10 },
   ];
+
+  // Lightweight Web Audio API sound & music engine (works offline, no external files)
+  let audioCtx = null;
+  let musicTimer = null;
+  let musicStep = 0;
+
+  function ensureAudio() {
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function playTone(freqStart, freqEnd, duration, type = "sine", volume = 0.08) {
+    if (!state.soundEnabled) return;
+    ensureAudio();
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqStart, now);
+    if (freqEnd !== freqStart) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + duration);
+    }
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  const SFX = {
+    click: () => playTone(520, 680, 0.06, "triangle", 0.06),
+    jump: () => playTone(240, 480, 0.12, "sine", 0.08),
+    spring: () => playTone(180, 640, 0.22, "sawtooth", 0.06),
+    land: () => playTone(150, 70, 0.09, "triangle", 0.08),
+    hit: () => playTone(260, 90, 0.26, "square", 0.06),
+    win: () => {
+      playTone(523, 523, 0.14, "triangle", 0.08);
+      setTimeout(() => playTone(659, 659, 0.14, "triangle", 0.08), 110);
+      setTimeout(() => playTone(784, 1046, 0.28, "triangle", 0.09), 220);
+    },
+  };
+
+  function updateSoundUI() {
+    if (btnSound) btnSound.textContent = state.soundEnabled ? "🔊" : "🔇";
+    if (settingSound) settingSound.checked = state.soundEnabled;
+    if (state.soundEnabled && state.gameState === "playing") {
+      startMusic();
+    } else {
+      stopMusic();
+    }
+  }
+
+  function startMusic() {
+    if (musicTimer || !state.soundEnabled) return;
+    const melody = [261.6, 329.6, 392.0, 329.6, 293.7, 349.2, 440.0, 349.2];
+    musicTimer = setInterval(() => {
+      if (!state.soundEnabled || state.gameState !== "playing") return;
+      const freq = melody[musicStep % melody.length];
+      musicStep += 1;
+      playTone(freq, freq, 0.18, "sine", 0.025);
+    }, 340);
+  }
+
+  function stopMusic() {
+    if (musicTimer) {
+      clearInterval(musicTimer);
+      musicTimer = null;
+    }
+  }
 
   function configureCanvas() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -350,6 +427,7 @@
         s.compression = 0.95;
         s.compVel = -6.5;
         s.cooldown = 0.14;
+        SFX.spring();
         spawnLandingDust(s.x, padTop);
       }
     }
@@ -558,6 +636,7 @@
       p.animState = "jumping";
       p.scaleX = 0.82;
       p.scaleY = 1.24;
+      SFX.jump();
     }
 
     // Integrate position (track previous bottom to prevent tunneling)
@@ -600,6 +679,7 @@
           p.landTimer = 0.16;
           p.scaleX = 1.28;
           p.scaleY = 0.74;
+          SFX.land();
           spawnLandingDust(p.x + p.width * 0.5, solid.y);
           if (impactVy > 480) triggerScreenShake(4, 0.14);
         }
@@ -1555,6 +1635,7 @@
       btnNextLevel.classList.toggle("hidden", !hasNext);
       modalWon.classList.remove("hidden");
       spawnConfetti();
+      SFX.win();
       hudStatus.textContent = hasNext
         ? `Level ${state.level.id} complete! ${starText} (Score: ${finalScore})`
         : `All 5 levels conquered! ${starText} (Final Score: ${finalScore})`;
@@ -1606,7 +1687,17 @@
   }
 
   // HUD controls
-  btnMenu.addEventListener("click", showLanding);
+  if (btnSound) {
+    btnSound.addEventListener("click", () => {
+      state.soundEnabled = !state.soundEnabled;
+      updateSoundUI();
+      if (state.soundEnabled) SFX.click();
+    });
+  }
+  btnMenu.addEventListener("click", () => {
+    SFX.click();
+    showLanding();
+  });
   btnSpringMode.addEventListener("click", () => {
     state.springMode = !state.springMode;
     btnSpringMode.classList.toggle("active", state.springMode);
@@ -1727,6 +1818,7 @@
   });
   settingSound.addEventListener("change", () => {
     state.soundEnabled = settingSound.checked;
+    updateSoundUI();
   });
   settingGravity.addEventListener("change", () => {
     const scale = parseFloat(settingGravity.value) || 1;
