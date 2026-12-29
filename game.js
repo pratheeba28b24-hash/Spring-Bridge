@@ -637,6 +637,33 @@
       }
     }
 
+    // Update moving platforms and carry standing player if needed
+    const plats = state.level.platforms || [];
+    for (const plat of plats) {
+      if (!plat.moving) continue;
+      if (plat.baseX === undefined) plat.baseX = plat.x;
+      if (plat.baseY === undefined) plat.baseY = plat.y;
+      const prevX = plat.x;
+      const prevY = plat.y;
+      const m = plat.moving;
+      const offset = Math.sin(state.elapsed * (m.speed || 1.5) + (m.phase || 0)) * (m.range || 50);
+      if (m.axis === "x") plat.x = plat.baseX + offset;
+      else plat.y = plat.baseY + offset;
+      const dx = plat.x - prevX;
+      const dy = plat.y - prevY;
+      // Carry the player smoothly when standing on this moving platform
+      const p = state.player;
+      if (
+        p.grounded &&
+        p.x + p.width > prevX &&
+        p.x < prevX + plat.width &&
+        Math.abs(p.y + p.height - prevY) <= 6
+      ) {
+        p.x += dx;
+        p.y += dy;
+      }
+    }
+
     // Update moving obstacles
     const obstacles = state.level.obstacles || [];
     for (const obs of obstacles) {
@@ -876,6 +903,15 @@
     ctx.fillRect(p.x, p.y, p.width, 12);
     ctx.fillStyle = "#4ade80";
     ctx.fillRect(p.x, p.y, p.width, 4);
+
+    // Floating platform underside highlight & thruster trim
+    if (p.floating) {
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(p.x + 8, p.y + p.height - 4, p.width - 16, 4);
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(p.x, p.y, p.width, p.height);
+    }
 
     // Highlight destination platform with a glowing edge and GOAL label
     if (p.isDestination || p === state.level.rightPlatform) {
