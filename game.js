@@ -1936,6 +1936,31 @@
     if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") state.keys.jump = false;
   });
 
+  // Touch controls for mobile/tablet
+  const touchLeft = document.getElementById("touch-left");
+  const touchRight = document.getElementById("touch-right");
+  const touchJump = document.getElementById("touch-jump");
+
+  function bindTouchHold(el, keyName) {
+    if (!el) return;
+    const onDown = (e) => {
+      e.preventDefault();
+      state.keys[keyName] = true;
+    };
+    const onUp = (e) => {
+      e.preventDefault();
+      state.keys[keyName] = false;
+    };
+    el.addEventListener("pointerdown", onDown);
+    el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointerleave", onUp);
+    el.addEventListener("pointercancel", onUp);
+  }
+
+  bindTouchHold(touchLeft, "left");
+  bindTouchHold(touchRight, "right");
+  bindTouchHold(touchJump, "jump");
+
   window.addEventListener("resize", configureCanvas);
 
   configureCanvas();

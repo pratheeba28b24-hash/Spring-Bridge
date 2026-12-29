@@ -651,3 +651,66 @@ body {
     grid-column: auto;
   }
 }
+
+/* Mobile & Touch Controls */
+.touch-controls {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background-color: var(--bg-hud);
+  border-top: 1px solid var(--border-color);
+  gap: 12px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.touch-group {
+  display: flex;
+  gap: 10px;
+}
+
+.touch-btn {
+  min-width: 58px;
+  height: 46px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid #475569;
+  background-color: #1e293b;
+  color: #f8fafc;
+  font-size: 1rem;
+  font-weight: 800;
+  touch-action: manipulation;
+}
+
+.touch-btn:active {
+  background-color: #38bdf8;
+  color: #0f172a;
+}
+
+.touch-jump {
+  background: linear-gradient(135deg, #06b6d4, #2563eb);
+  border-color: #67e8f9;
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .touch-controls {
+    display: flex;
+  }
+  #hud-top {
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  .hud-title {
+    font-size: 0.98rem;
+  }
+  .hud-btn {
+    padding: 5px 10px;
+    font-size: 0.8rem;
+  }
+  #hud-bottom {
+    padding: 6px 12px;
+    font-size: 0.78rem;
+  }
+}
