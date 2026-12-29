@@ -12,12 +12,29 @@
   const ctx = canvas.getContext("2d");
   const hudLevel = document.getElementById("hud-level");
   const hudStatus = document.getElementById("hud-status");
+  const btnMenu = document.getElementById("btn-menu");
   const btnReset = document.getElementById("btn-reset");
   const btnToggleSim = document.getElementById("btn-toggle-sim");
+
+  // Landing screen & modal elements
+  const landingScreen = document.getElementById("landing-screen");
+  const btnPlay = document.getElementById("btn-play");
+  const btnInstructions = document.getElementById("btn-instructions");
+  const btnLevels = document.getElementById("btn-levels");
+  const btnSettings = document.getElementById("btn-settings");
+  const modalInstructions = document.getElementById("modal-instructions");
+  const modalLevels = document.getElementById("modal-levels");
+  const modalSettings = document.getElementById("modal-settings");
+  const levelGrid = document.getElementById("level-grid");
+  const settingGrid = document.getElementById("setting-grid");
+  const settingSound = document.getElementById("setting-sound");
+  const settingGravity = document.getElementById("setting-gravity");
 
   const state = {
     levelIndex: 0,
     simulating: false,
+    showGrid: true,
+    soundEnabled: true,
     lastTime: 0,
     level: null,
     nodes: [],
@@ -108,8 +125,48 @@
 
   function render() {
     renderBackground();
-    renderGrid();
+    if (state.showGrid) renderGrid();
     renderLevel();
+  }
+
+  function closeAllModals() {
+    modalInstructions.classList.add("hidden");
+    modalLevels.classList.add("hidden");
+    modalSettings.classList.add("hidden");
+  }
+
+  function openModal(modal) {
+    closeAllModals();
+    modal.classList.remove("hidden");
+  }
+
+  function showLanding() {
+    state.simulating = false;
+    btnToggleSim.textContent = "Simulate";
+    closeAllModals();
+    landingScreen.classList.remove("hidden", "fade-out");
+    hudStatus.textContent = "Ready — press Play to start building.";
+  }
+
+  function startGame(index = state.levelIndex) {
+    closeAllModals();
+    loadLevel(index);
+    landingScreen.classList.add("fade-out");
+    setTimeout(() => {
+      landingScreen.classList.add("hidden");
+    }, 350);
+  }
+
+  function populateLevelGrid() {
+    levelGrid.innerHTML = "";
+    window.SpringBridgeLevels.all.forEach((lvl, idx) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "level-card";
+      card.innerHTML = `<span class="lvl-num">Level ${lvl.id}</span><span class="lvl-name">${lvl.name}</span>`;
+      card.addEventListener("click", () => startGame(idx));
+      levelGrid.appendChild(card);
+    });
   }
 
   function gameLoop(timestamp) {
@@ -122,6 +179,8 @@
     requestAnimationFrame(gameLoop);
   }
 
+  // HUD controls
+  btnMenu.addEventListener("click", showLanding);
   btnReset.addEventListener("click", () => loadLevel(state.levelIndex));
   btnToggleSim.addEventListener("click", () => {
     state.simulating = !state.simulating;
@@ -131,9 +190,36 @@
       : "Simulation paused.";
   });
 
+  // Landing menu controls
+  btnPlay.addEventListener("click", () => startGame(state.levelIndex));
+  btnInstructions.addEventListener("click", () => openModal(modalInstructions));
+  btnLevels.addEventListener("click", () => {
+    populateLevelGrid();
+    openModal(modalLevels);
+  });
+  btnSettings.addEventListener("click", () => openModal(modalSettings));
+
+  // Modal close buttons
+  document.querySelectorAll("[data-close-modal]").forEach((btn) => {
+    btn.addEventListener("click", closeAllModals);
+  });
+
+  // Settings listeners
+  settingGrid.addEventListener("change", () => {
+    state.showGrid = settingGrid.checked;
+  });
+  settingSound.addEventListener("change", () => {
+    state.soundEnabled = settingSound.checked;
+  });
+  settingGravity.addEventListener("change", () => {
+    const scale = parseFloat(settingGravity.value) || 1;
+    window.SpringBridgePhysics.gravity = 9.81 * 60 * scale;
+  });
+
   window.addEventListener("resize", configureCanvas);
 
   configureCanvas();
   loadLevel(0);
+  hudStatus.textContent = "Ready — press Play to start building.";
   requestAnimationFrame(gameLoop);
 })();
