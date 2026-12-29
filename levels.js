@@ -101,13 +101,16 @@
         { x: 840, y: 250, width: 120, height: 290, isDestination: true },
       ],
       obstacles: [
-        // Dangerous floor sections (spikes)
-        { x: 225, y: 322, width: 42, height: 18, type: "spikes" },
-        { x: 430, y: 297, width: 38, height: 18, type: "spikes" },
+        // Timed dangerous floor sections (spikes that toggle on/off)
+        { x: 225, y: 322, width: 42, height: 18, type: "spikes", cycle: 3.0, phase: 0 },
+        { x: 430, y: 297, width: 38, height: 18, type: "spikes", cycle: 2.8, phase: 1.4 },
         // Rotating obstacle (spinner)
         { x: 342, y: 245, width: 20, height: 20, type: "spinner", radius: 46, speed: 2.3, angle: 0 },
         // Moving barrier gate
         { x: 745, y: 230, width: 22, height: 86, type: "mover", axis: "y", range: 65, speed: 2.1, phase: 1.2 },
+      ],
+      checkpoints: [
+        { x: 498, y: 315 },
       ],
       anchors: [
         { x: 120, y: 370 },

@@ -77,6 +77,7 @@
     tutorialAdjusted: false,
     timeRemaining: 60,
     attempts: 1,
+    activeCheckpoint: null,
     bounceCombo: 0,
     comboTimer: 0,
     comboText: "",
@@ -149,10 +150,15 @@
     if (countAttempt) {
       state.attempts += 1;
     }
-    const startPlat = state.level.leftPlatform || { x: 0, y: 340, width: 200 };
     const p = state.player;
-    p.x = startPlat.x + Math.min(80, startPlat.width * 0.45);
-    p.y = startPlat.y - p.height;
+    if (state.activeCheckpoint) {
+      p.x = state.activeCheckpoint.x - p.width * 0.5;
+      p.y = state.activeCheckpoint.y - p.height;
+    } else {
+      const startPlat = state.level.leftPlatform || { x: 0, y: 340, width: 200 };
+      p.x = startPlat.x + Math.min(80, startPlat.width * 0.45);
+      p.y = startPlat.y - p.height;
+    }
     p.vx = 0;
     p.vy = 0;
     p.facing = 1;
@@ -477,6 +483,7 @@
     state.selectedSpring = null;
     state.draggingSpring = null;
     state.timeRemaining = state.level.timeLimit || 60;
+    state.activeCheckpoint = null;
     if (!keepAttempts) state.attempts = 1;
     resetPlayer(false);
 
@@ -562,10 +569,11 @@
           spawnLandingDust(p.x + p.width * 0.5, solid.y);
         }
 
-        // Safe landing detection
-        if (!prevGrounded && impactVy > 920) {
-          resetPlayer();
-          hudStatus.textContent = "Hard landing! Respawned safely at start.";
+        // Safe landing detection (tighter threshold on Level 4+)
+        const maxSafeVy = state.level.id >= 4 ? 780 : 920;
+        if (!prevGrounded && impactVy > maxSafeVy) {
+          resetPlayer(true);
+          hudStatus.textContent = "Hard landing! Respawned at last checkpoint.";
           return;
         } else if (!prevGrounded && impactVy > 480) {
           p.vy = -impactVy * physics.defaultRestitution;
@@ -612,6 +620,8 @@
         continue;
       }
       if (obs.type !== "spikes" && obs.type !== "mover") continue;
+      // Skip timed spikes while they are retracted (safe phase)
+      if (obs.type === "spikes" && obs.active === false) continue;
       const hitX = p.x < obs.x + obs.width - 4 && p.x + p.width > obs.x + 4;
       const hitY = p.y < obs.y + obs.height - 2 && p.y + p.height > obs.y + 4;
       if (hitX && hitY) {
@@ -744,9 +754,14 @@
       }
     }
 
-    // Update moving obstacles & rotating spinners
+    // Update moving obstacles, timed spikes & rotating spinners
     const obstacles = state.level.obstacles || [];
     for (const obs of obstacles) {
+      if (obs.type === "spikes" && obs.cycle) {
+        const phase = ((state.elapsed + (obs.phase || 0)) % obs.cycle) / obs.cycle;
+        obs.active = phase < 0.55; // active 55% of cycle, safe retracted 45%
+        continue;
+      }
       if (obs.type === "spinner") {
         obs.angle = (obs.angle || 0) + (obs.speed || 2) * dt;
         continue;
@@ -783,6 +798,17 @@
       updateTutorialBanner();
 
       // Level completion detection: require safe landing on the destination platform
+      const checkpoints = state.level.checkpoints || [];
+      for (const cp of checkpoints) {
+        const p = state.player;
+        if (Math.abs(p.x + p.width * 0.5 - cp.x) < 20 && Math.abs(p.y + p.height - cp.y) < 16) {
+          if (state.activeCheckpoint !== cp) {
+            state.activeCheckpoint = cp;
+            hudStatus.textContent = "Checkpoint reached! Progress saved.";
+          }
+        }
+      }
+
       const rightPlat = state.level.rightPlatform;
       if (rightPlat) {
         const p = state.player;
@@ -1074,34 +1100,61 @@
       ctx.restore();
     }
 
+    // Checkpoints
+    const checkpoints = state.level.checkpoints || [];
+    for (const cp of checkpoints) {
+      const active = state.activeCheckpoint === cp;
+      ctx.save();
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(cp.x, cp.y);
+      ctx.lineTo(cp.x, cp.y - 42);
+      ctx.stroke();
+
+      ctx.fillStyle = active ? "#facc15" : "#38bdf8";
+      ctx.beginPath();
+      ctx.moveTo(cp.x + 1, cp.y - 40);
+      ctx.lineTo(cp.x + 22, cp.y - 32);
+      ctx.lineTo(cp.x + 1, cp.y - 24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
     // Obstacles (solid crates, hazard spikes & moving hazards)
     const obstacles = state.level.obstacles || [];
     const warnPulse = 0.55 + Math.sin(state.elapsed * 7) * 0.45;
     for (const obs of obstacles) {
       if (obs.type === "spikes") {
+        const isActive = obs.active !== false;
         const count = Math.max(2, Math.floor(obs.width / 12));
         const spikeW = obs.width / count;
-        ctx.fillStyle = "#ef4444";
-        ctx.strokeStyle = "#7f1d1d";
+        const h = isActive ? obs.height : 5;
+        const topY = obs.y + (obs.height - h);
+        ctx.fillStyle = isActive ? "#ef4444" : "#64748b";
+        ctx.strokeStyle = isActive ? "#7f1d1d" : "#334155";
         ctx.lineWidth = 1.5;
         for (let i = 0; i < count; i++) {
           const sx = obs.x + i * spikeW;
           ctx.beginPath();
           ctx.moveTo(sx, obs.y + obs.height);
-          ctx.lineTo(sx + spikeW * 0.5, obs.y);
+          ctx.lineTo(sx + spikeW * 0.5, topY);
           ctx.lineTo(sx + spikeW, obs.y + obs.height);
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
         }
-        // Pulsing hazard warning indicator above spikes
-        ctx.save();
-        ctx.globalAlpha = warnPulse;
-        ctx.fillStyle = "#fbbf24";
-        ctx.font = "bold 13px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("⚠", obs.x + obs.width * 0.5, obs.y - 6);
-        ctx.restore();
+        if (isActive) {
+          // Pulsing hazard warning indicator above spikes
+          ctx.save();
+          ctx.globalAlpha = warnPulse;
+          ctx.fillStyle = "#fbbf24";
+          ctx.font = "bold 13px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("⚠", obs.x + obs.width * 0.5, obs.y - 6);
+          ctx.restore();
+        }
       } else if (obs.type === "mover") {
         // Moving spiked hazard block
         ctx.save();
