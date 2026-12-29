@@ -102,10 +102,10 @@
   }
 
   const SPRING_PRESETS = {
-    1: { label: "Soft", color: "#22c55e", cap: "#86efac", impulse: 500 },
-    2: { label: "Med", color: "#06b6d4", cap: "#67e8f9", impulse: 640 },
-    3: { label: "Strong", color: "#f59e0b", cap: "#fde047", impulse: 790 },
-    4: { label: "Super", color: "#ec4899", cap: "#f9a8d4", impulse: 940 },
+    1: { label: "Soft", color: "#22c55e", cap: "#86efac", k: 520 },
+    2: { label: "Med", color: "#06b6d4", cap: "#67e8f9", k: 820 },
+    3: { label: "Strong", color: "#f59e0b", cap: "#fde047", k: 1220 },
+    4: { label: "Super", color: "#ec4899", cap: "#f9a8d4", k: 1700 },
   };
 
   function getSpringPreset(level) {
@@ -184,8 +184,16 @@
 
       if (hitX && hitY) {
         const preset = getSpringPreset(s.strengthLevel);
+        const compressionPx = s.baseHeight * 0.72;
+        const launchVy = window.SpringBridgePhysics.calculateSpringLaunch(
+          preset.k,
+          compressionPx,
+          1,
+          p.vy
+        );
+
         p.y = padTop - p.height;
-        p.vy = -preset.impulse;
+        p.vy = launchVy;
         p.grounded = false;
         p.animState = "jumping";
         p.scaleX = 0.78;
@@ -309,23 +317,13 @@
 
   function updatePlayer(dt) {
     const p = state.player;
-    const moveSpeed = 240;
-    const accel = p.grounded ? 1800 : 1000;
-    const friction = p.grounded ? 1400 : 200;
     const jumpImpulse = -470;
-    const gravity = window.SpringBridgePhysics.gravity;
+    const physics = window.SpringBridgePhysics;
 
-    // Horizontal movement
+    // Horizontal & vertical acceleration + gravity via core physics engine
     const dir = (state.keys.right ? 1 : 0) - (state.keys.left ? 1 : 0);
-    if (dir !== 0) {
-      p.vx += dir * accel * dt;
-      p.vx = Math.max(-moveSpeed, Math.min(moveSpeed, p.vx));
-      p.facing = dir;
-    } else {
-      const decel = friction * dt;
-      if (Math.abs(p.vx) <= decel) p.vx = 0;
-      else p.vx -= Math.sign(p.vx) * decel;
-    }
+    if (dir !== 0) p.facing = dir;
+    physics.applyBodyForces(p, dt, dir);
 
     // Jump input
     if (state.keys.jump && p.grounded) {
@@ -336,25 +334,16 @@
       p.scaleY = 1.24;
     }
 
-    // Apply gravity
-    p.vy += gravity * dt;
-
     // Integrate position
     const prevGrounded = p.grounded;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     p.grounded = false;
 
-    // Keep inside horizontal world bounds
-    if (p.x < 0) {
-      p.x = 0;
-      p.vx = 0;
-    } else if (p.x + p.width > LOGICAL_WIDTH) {
-      p.x = LOGICAL_WIDTH - p.width;
-      p.vx = 0;
-    }
+    // Prevent unwanted movement outside the arena
+    physics.clampToArena(p, { width: LOGICAL_WIDTH, height: LOGICAL_HEIGHT });
 
-    // Platform collisions (top/bottom/sides)
+    // Platform collisions (top/bottom/sides) with subtle realistic bounce
     const platforms = state.level.platforms || [state.level.leftPlatform, state.level.rightPlatform];
     for (const plat of platforms) {
       const overlapX = p.x < plat.x + plat.width && p.x + p.width > plat.x;
@@ -375,11 +364,17 @@
           p.scaleY = 0.74;
           spawnLandingDust(p.x + p.width * 0.5, plat.y);
         }
-        p.vy = 0;
-        p.grounded = true;
+        // Subtle bounce on hard landings before settling
+        if (!prevGrounded && p.vy > 480) {
+          p.vy = -p.vy * physics.defaultRestitution;
+          p.grounded = false;
+        } else {
+          p.vy = 0;
+          p.grounded = true;
+        }
       } else if (minOverlap === overlapBottom && p.vy < 0) {
         p.y = plat.y + plat.height;
-        p.vy = 0;
+        p.vy = -p.vy * 0.2;
       } else if (minOverlap === overlapLeft) {
         p.x = plat.x - p.width;
         p.vx = 0;

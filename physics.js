@@ -8,6 +8,63 @@
   const Physics = {
     gravity: 9.81 * 60, // pixels/s^2
     damping: 0.99,
+    airDrag: 0.992,
+    defaultRestitution: 0.22,
+
+    /**
+     * Calculates spring launch velocity using Hooke's law (F = -k * x)
+     * combined with incoming velocity restitution.
+     */
+    calculateSpringLaunch(stiffnessK, compressionPx, mass = 1, incomingVy = 0) {
+      const springForce = stiffnessK * Math.max(0, compressionPx);
+      // Convert energy/force into an upward launch speed, preserving a portion of impact speed
+      const baseSpeed = Math.sqrt((2 * springForce) / Math.max(0.1, mass)) * 3.1;
+      const reboundBonus = Math.min(220, Math.max(0, incomingVy) * 0.35);
+      return -(baseSpeed + reboundBonus);
+    },
+
+    /**
+     * Applies horizontal acceleration, air drag/friction, and gravity to a dynamic body.
+     */
+    applyBodyForces(body, dt, inputDir = 0, options = {}) {
+      const accel = options.accel ?? (body.grounded ? 1800 : 1050);
+      const friction = options.friction ?? (body.grounded ? 1450 : 160);
+      const maxSpeed = options.maxSpeed ?? 250;
+
+      if (inputDir !== 0) {
+        body.vx += inputDir * accel * dt;
+        body.vx = Math.max(-maxSpeed, Math.min(maxSpeed, body.vx));
+      } else {
+        const decel = friction * dt;
+        if (Math.abs(body.vx) <= decel) body.vx = 0;
+        else body.vx -= Math.sign(body.vx) * decel;
+      }
+
+      if (!body.grounded) {
+        body.vx *= this.airDrag;
+      }
+
+      // Vertical acceleration due to gravity
+      body.vy += this.gravity * dt;
+    },
+
+    /**
+     * Keeps a rectangular body strictly inside the arena boundaries.
+     */
+    clampToArena(body, bounds) {
+      if (body.x < 0) {
+        body.x = 0;
+        body.vx = Math.abs(body.vx) * 0.2;
+      } else if (body.x + body.width > bounds.width) {
+        body.x = bounds.width - body.width;
+        body.vx = -Math.abs(body.vx) * 0.2;
+      }
+
+      if (body.y < 0) {
+        body.y = 0;
+        if (body.vy < 0) body.vy = -body.vy * 0.35;
+      }
+    },
 
     createNode(x, y, pinned = false) {
       return {
