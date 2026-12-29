@@ -46,6 +46,9 @@
     placeableSprings: [],
     springMode: false,
     springStrength: 2, // 1=Soft, 2=Med, 3=Strong, 4=Super
+    springAngleDeg: 0, // -45 to +45 degrees
+    selectedSpring: null,
+    draggingSpring: null,
     hoverPos: null,
     playing: false,
     keys: {
@@ -118,17 +121,65 @@
     springStrengthLabel.style.color = preset.color;
   }
 
-  function createPlaceableSpring(x, y, strengthLevel) {
+  function createPlaceableSpring(x, y, strengthLevel, angleDeg = 0) {
     return {
       x,
       y, // bottom center base position
       width: 44,
       baseHeight: 28,
       strengthLevel,
+      angleDeg,
       compression: 0, // 0 = rest, 1 = fully compressed, negative = stretched
       compVel: 0,
       cooldown: 0,
     };
+  }
+
+  function isSpringPositionValid(x, y, ignoreSpring = null) {
+    const waterY = state.level.waterLevel || 468;
+    // Prevent placing inside water or outside bounds
+    if (x < 24 || x > LOGICAL_WIDTH - 24 || y < 36 || y > waterY - 2) {
+      return false;
+    }
+
+    // Prevent placing inside a platform body (allow resting on its top surface)
+    const platforms = state.level.platforms || [state.level.leftPlatform, state.level.rightPlatform];
+    for (const plat of platforms) {
+      const inX = x > plat.x + 2 && x < plat.x + plat.width - 2;
+      const insideY = y > plat.y + 4 && y < plat.y + plat.height;
+      if (inX && insideY) return false;
+    }
+
+    // Prevent placing overlapping solid obstacles
+    const obstacles = state.level.obstacles || [];
+    for (const obs of obstacles) {
+      const inX = x + 18 > obs.x && x - 18 < obs.x + obs.width;
+      const inY = y > obs.y + 2 && y - 24 < obs.y + obs.height;
+      if (inX && inY) return false;
+    }
+
+    // Prevent overlapping other springs
+    for (const other of state.placeableSprings) {
+      if (other === ignoreSpring) continue;
+      if (Math.hypot(x - other.x, y - other.y) < 38) return false;
+    }
+
+    return true;
+  }
+
+  function findSpringAt(x, y) {
+    for (let i = state.placeableSprings.length - 1; i >= 0; i--) {
+      const s = state.placeableSprings[i];
+      if (
+        x >= s.x - s.width * 0.65 &&
+        x <= s.x + s.width * 0.65 &&
+        y >= s.y - s.baseHeight - 12 &&
+        y <= s.y + 10
+      ) {
+        return s;
+      }
+    }
+    return null;
   }
 
   function getSnappedSpringPos(rawX, rawY) {
@@ -185,15 +236,19 @@
       if (hitX && hitY) {
         const preset = getSpringPreset(s.strengthLevel);
         const compressionPx = s.baseHeight * 0.72;
-        const launchVy = window.SpringBridgePhysics.calculateSpringLaunch(
-          preset.k,
-          compressionPx,
-          1,
-          p.vy
+        const launchSpeed = Math.abs(
+          window.SpringBridgePhysics.calculateSpringLaunch(
+            preset.k,
+            compressionPx,
+            1,
+            p.vy
+          )
         );
+        const rad = ((s.angleDeg || 0) * Math.PI) / 180;
 
         p.y = padTop - p.height;
-        p.vy = launchVy;
+        p.vx += Math.sin(rad) * launchSpeed * 0.65;
+        p.vy = -Math.cos(rad) * launchSpeed;
         p.grounded = false;
         p.animState = "jumping";
         p.scaleX = 0.78;
@@ -208,51 +263,53 @@
     }
   }
 
-  function drawCoilSpring(x, y, width, height, preset, alpha = 1) {
+  function drawCoilSpring(x, y, width, height, preset, alpha = 1, angleDeg = 0, isInvalid = false) {
     ctx.save();
     ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+    ctx.rotate((angleDeg * Math.PI) / 180);
 
     // Base plate
-    ctx.fillStyle = "#334155";
-    ctx.strokeStyle = "#0f172a";
+    ctx.fillStyle = isInvalid ? "#7f1d1d" : "#334155";
+    ctx.strokeStyle = isInvalid ? "#ef4444" : "#0f172a";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(x - width * 0.5, y - 6, width, 6, 3);
+    ctx.roundRect(-width * 0.5, -6, width, 6, 3);
     ctx.fill();
     ctx.stroke();
 
     // Coiled zigzag wire
     const coils = 4;
-    const topY = y - height + 7;
-    const bottomY = y - 6;
+    const topY = -height + 7;
+    const bottomY = -6;
     const stepY = (bottomY - topY) / coils;
 
-    ctx.strokeStyle = "#e2e8f0";
+    ctx.strokeStyle = isInvalid ? "#fca5a5" : "#e2e8f0";
     ctx.lineWidth = 3.5;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(x - width * 0.28, bottomY);
+    ctx.moveTo(-width * 0.28, bottomY);
     for (let i = 0; i < coils; i++) {
       const y1 = bottomY - (i + 0.5) * stepY;
       const y2 = bottomY - (i + 1) * stepY;
-      ctx.lineTo(x + width * 0.28, y1);
-      ctx.lineTo(x - width * 0.28, y2);
+      ctx.lineTo(width * 0.28, y1);
+      ctx.lineTo(-width * 0.28, y2);
     }
     ctx.stroke();
 
     // Colorful top bounce cap
-    ctx.fillStyle = preset.color;
-    ctx.strokeStyle = "#0f172a";
+    ctx.fillStyle = isInvalid ? "#ef4444" : preset.color;
+    ctx.strokeStyle = isInvalid ? "#7f1d1d" : "#0f172a";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(x - width * 0.55, y - height, width * 1.1, 9, 4);
+    ctx.roundRect(-width * 0.55, -height, width * 1.1, 9, 4);
     ctx.fill();
     ctx.stroke();
 
     // Cap highlight
-    ctx.fillStyle = preset.cap;
-    ctx.fillRect(x - width * 0.42, y - height + 2, width * 0.84, 2.5);
+    ctx.fillStyle = isInvalid ? "#fecaca" : preset.cap;
+    ctx.fillRect(-width * 0.42, -height + 2, width * 0.84, 2.5);
 
     ctx.restore();
   }
@@ -261,26 +318,50 @@
     for (const s of state.placeableSprings) {
       const preset = getSpringPreset(s.strengthLevel);
       const curHeight = s.baseHeight * Math.max(0.35, 1 - s.compression * 0.65);
-      drawCoilSpring(s.x, s.y, s.width, curHeight, preset, 1);
+      drawCoilSpring(s.x, s.y, s.width, curHeight, preset, 1, s.angleDeg || 0, false);
+
+      // Highlight selected spring
+      if (s === state.selectedSpring && state.springMode) {
+        ctx.save();
+        ctx.strokeStyle = "#fde047";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.strokeRect(s.x - s.width * 0.65, s.y - s.baseHeight - 8, s.width * 1.3, s.baseHeight + 12);
+        ctx.restore();
+      }
     }
 
-    // Placement preview ghost
-    if (state.playing && state.springMode && state.hoverPos) {
+    // Placement preview ghost with valid/invalid feedback
+    if (state.playing && state.springMode && state.hoverPos && !state.draggingSpring) {
       const snapped = getSnappedSpringPos(state.hoverPos.x, state.hoverPos.y);
+      const valid = isSpringPositionValid(snapped.x, snapped.y);
       const preset = getSpringPreset(state.springStrength);
-      drawCoilSpring(snapped.x, snapped.y, 44, 28, preset, 0.55);
+      drawCoilSpring(snapped.x, snapped.y, 44, 28, preset, valid ? 0.65 : 0.45, state.springAngleDeg, !valid);
 
-      // Subtle upward bounce indicator arrow
       ctx.save();
-      ctx.strokeStyle = preset.cap;
-      ctx.globalAlpha = 0.65;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([4, 4]);
-      const arrowH = 26 + state.springStrength * 14;
-      ctx.beginPath();
-      ctx.moveTo(snapped.x, snapped.y - 34);
-      ctx.lineTo(snapped.x, snapped.y - 34 - arrowH);
-      ctx.stroke();
+      ctx.translate(snapped.x, snapped.y);
+      if (valid) {
+        ctx.rotate((state.springAngleDeg * Math.PI) / 180);
+        ctx.strokeStyle = "#4ade80";
+        ctx.globalAlpha = 0.8;
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([4, 4]);
+        const arrowH = 26 + state.springStrength * 14;
+        ctx.beginPath();
+        ctx.moveTo(0, -34);
+        ctx.lineTo(0, -34 - arrowH);
+        ctx.stroke();
+      } else {
+        // Red X mark for invalid placement
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-10, -24);
+        ctx.lineTo(10, -4);
+        ctx.moveTo(10, -24);
+        ctx.lineTo(-10, -4);
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }
@@ -937,36 +1018,56 @@
   });
   btnReset.addEventListener("click", () => loadLevel(state.levelIndex));
 
-  // Canvas spring placement & removal
+  // Canvas spring placement, repositioning & removal
+  canvas.addEventListener("mousedown", (e) => {
+    if (!state.playing || !state.springMode || e.button !== 0) return;
+    const raw = getCanvasCoords(e);
+    const hit = findSpringAt(raw.x, raw.y);
+    if (hit) {
+      state.selectedSpring = hit;
+      state.draggingSpring = hit;
+      state.springAngleDeg = hit.angleDeg || 0;
+    } else {
+      const snapped = getSnappedSpringPos(raw.x, raw.y);
+      if (isSpringPositionValid(snapped.x, snapped.y)) {
+        const s = createPlaceableSpring(
+          snapped.x,
+          snapped.y,
+          state.springStrength,
+          state.springAngleDeg
+        );
+        state.placeableSprings.push(s);
+        state.selectedSpring = s;
+      } else {
+        hudStatus.textContent = "Invalid spring position!";
+      }
+    }
+  });
   canvas.addEventListener("mousemove", (e) => {
     state.hoverPos = getCanvasCoords(e);
+    if (state.draggingSpring) {
+      const snapped = getSnappedSpringPos(state.hoverPos.x, state.hoverPos.y);
+      if (isSpringPositionValid(snapped.x, snapped.y, state.draggingSpring)) {
+        state.draggingSpring.x = snapped.x;
+        state.draggingSpring.y = snapped.y;
+      }
+    }
+  });
+  window.addEventListener("mouseup", () => {
+    state.draggingSpring = null;
   });
   canvas.addEventListener("mouseleave", () => {
     state.hoverPos = null;
-  });
-  canvas.addEventListener("click", (e) => {
-    if (!state.playing || !state.springMode) return;
-    const raw = getCanvasCoords(e);
-    const snapped = getSnappedSpringPos(raw.x, raw.y);
-    state.placeableSprings.push(
-      createPlaceableSpring(snapped.x, snapped.y, state.springStrength)
-    );
   });
   canvas.addEventListener("contextmenu", (e) => {
     if (!state.playing) return;
     e.preventDefault();
     const raw = getCanvasCoords(e);
-    for (let i = state.placeableSprings.length - 1; i >= 0; i--) {
-      const s = state.placeableSprings[i];
-      if (
-        raw.x >= s.x - s.width * 0.6 &&
-        raw.x <= s.x + s.width * 0.6 &&
-        raw.y >= s.y - s.baseHeight - 10 &&
-        raw.y <= s.y + 8
-      ) {
-        state.placeableSprings.splice(i, 1);
-        break;
-      }
+    const hit = findSpringAt(raw.x, raw.y);
+    if (hit) {
+      const idx = state.placeableSprings.indexOf(hit);
+      if (idx !== -1) state.placeableSprings.splice(idx, 1);
+      if (state.selectedSpring === hit) state.selectedSpring = null;
     }
   });
   btnToggleSim.addEventListener("click", () => {
@@ -1013,6 +1114,26 @@
     if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") state.keys.jump = true;
     if (e.code === "KeyR" && state.playing) loadLevel(state.levelIndex);
     if (e.code === "KeyB" && state.playing) btnSpringMode.click();
+
+    // Spring adjustment hotkeys (rotate Q/E, strength 1-4, delete)
+    if (state.playing && state.springMode) {
+      if (e.code === "KeyQ") {
+        state.springAngleDeg = Math.max(-45, state.springAngleDeg - 15);
+        if (state.selectedSpring) state.selectedSpring.angleDeg = state.springAngleDeg;
+      } else if (e.code === "KeyE") {
+        state.springAngleDeg = Math.min(45, state.springAngleDeg + 15);
+        if (state.selectedSpring) state.selectedSpring.angleDeg = state.springAngleDeg;
+      } else if (["Digit1", "Digit2", "Digit3", "Digit4"].includes(e.code)) {
+        state.springStrength = parseInt(e.code.replace("Digit", ""), 10);
+        springStrengthInput.value = String(state.springStrength);
+        updateStrengthUI();
+        if (state.selectedSpring) state.selectedSpring.strengthLevel = state.springStrength;
+      } else if ((e.code === "Delete" || e.code === "Backspace") && state.selectedSpring) {
+        const idx = state.placeableSprings.indexOf(state.selectedSpring);
+        if (idx !== -1) state.placeableSprings.splice(idx, 1);
+        state.selectedSpring = null;
+      }
+    }
   });
 
   window.addEventListener("keyup", (e) => {
