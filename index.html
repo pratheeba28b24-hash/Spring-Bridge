@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spring Bridge</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-container" role="main" aria-label="Spring Bridge Game">
+    <header id="hud-top">
+      <div class="hud-group">
+        <span class="hud-label">Level</span>
+        <span id="hud-level" class="hud-value">1</span>
+      </div>
+      <div class="hud-title">Spring Bridge</div>
+      <div class="hud-group">
+        <button id="btn-reset" class="hud-btn" type="button">Reset</button>
+        <button id="btn-toggle-sim" class="hud-btn primary" type="button">Simulate</button>
+      </div>
+    </header>
+
+    <div id="canvas-wrapper">
+      <canvas id="game-canvas" width="960" height="540">
+        Your browser does not support the HTML5 canvas element.
+      </canvas>
+    </div>
+
+    <footer id="hud-bottom">
+      <span id="hud-status">Ready — build your bridge and press Simulate.</span>
+    </footer>
+  </div>
+
+  <script src="physics.js"></script>
+  <script src="levels.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
