@@ -118,6 +118,43 @@
         { x: 840, y: 250 },
       ],
     },
+    {
+      id: 5,
+      name: "Sky Citadel",
+      width: 960,
+      height: 540,
+      waterLevel: 502,
+      timeLimit: 85,
+      springLimit: 7,
+      leftPlatform: { x: 0, y: 380, width: 105, height: 160 },
+      rightPlatform: { x: 850, y: 215, width: 110, height: 325, isDestination: true },
+      platforms: [
+        { x: 0, y: 380, width: 105, height: 160 },
+        { x: 205, y: 325, width: 70, height: 22, floating: true, moving: { axis: "y", range: 52, speed: 2.0, phase: 0 } },
+        { x: 370, y: 270, width: 88, height: 22, floating: true },
+        { x: 545, y: 335, width: 74, height: 22, floating: true, moving: { axis: "x", range: 48, speed: 1.9, phase: 0.9 } },
+        { x: 700, y: 255, width: 68, height: 22, floating: true },
+        { x: 850, y: 215, width: 110, height: 325, isDestination: true },
+      ],
+      obstacles: [
+        // Rotating spinner over first major gap
+        { x: 322, y: 250, width: 20, height: 20, type: "spinner", radius: 44, speed: 2.6, angle: 0.4 },
+        // Timed spikes on the middle deck
+        { x: 392, y: 252, width: 38, height: 18, type: "spikes", cycle: 2.6, phase: 0 },
+        // Orbital moving hazard between middle & right
+        { x: 500, y: 225, width: 30, height: 30, type: "mover", axis: "xy", range: 42, speed: 2.3, phase: 0.5 },
+        // Vertical moving barrier guarding the final destination
+        { x: 795, y: 215, width: 20, height: 74, type: "mover", axis: "y", range: 60, speed: 2.4, phase: 1.8 },
+      ],
+      checkpoints: [
+        { x: 438, y: 270 },
+      ],
+      anchors: [
+        { x: 105, y: 380 },
+        { x: 414, y: 270 },
+        { x: 850, y: 215 },
+      ],
+    },
   ];
 
   function getLevel(index) {
