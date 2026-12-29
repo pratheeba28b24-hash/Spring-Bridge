@@ -334,8 +334,9 @@
       p.scaleY = 1.24;
     }
 
-    // Integrate position
+    // Integrate position (track previous bottom to prevent tunneling)
     const prevGrounded = p.grounded;
+    const prevBottom = p.y + p.height;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     p.grounded = false;
@@ -343,44 +344,70 @@
     // Prevent unwanted movement outside the arena
     physics.clampToArena(p, { width: LOGICAL_WIDTH, height: LOGICAL_HEIGHT });
 
-    // Platform collisions (top/bottom/sides) with subtle realistic bounce
+    // Combine platforms and solid crate obstacles for solid collision resolution
     const platforms = state.level.platforms || [state.level.leftPlatform, state.level.rightPlatform];
-    for (const plat of platforms) {
-      const overlapX = p.x < plat.x + plat.width && p.x + p.width > plat.x;
-      const overlapY = p.y < plat.y + plat.height && p.y + p.height > plat.y;
+    const obstacles = state.level.obstacles || [];
+    const solids = platforms.concat(obstacles.filter((o) => o.type !== "spikes"));
+
+    // Solid AABB collision detection & resolution
+    for (const solid of solids) {
+      const overlapX = p.x < solid.x + solid.width && p.x + p.width > solid.x;
+      const overlapY = p.y < solid.y + solid.height && p.y + p.height > solid.y;
       if (!overlapX || !overlapY) continue;
 
-      const overlapTop = p.y + p.height - plat.y;
-      const overlapBottom = plat.y + plat.height - p.y;
-      const overlapLeft = p.x + p.width - plat.x;
-      const overlapRight = plat.x + plat.width - p.x;
+      const overlapTop = p.y + p.height - solid.y;
+      const overlapBottom = solid.y + solid.height - p.y;
+      const overlapLeft = p.x + p.width - solid.x;
+      const overlapRight = solid.x + solid.width - p.x;
       const minOverlap = Math.min(overlapTop, overlapBottom, overlapLeft, overlapRight);
 
-      if (minOverlap === overlapTop && p.vy >= 0) {
-        p.y = plat.y - p.height;
-        if (!prevGrounded && p.vy > 120) {
+      // Swept top-landing guard prevents passing through thin platforms at high speed
+      const landedFromAbove = prevBottom <= solid.y + 12 && p.vy >= 0;
+
+      if (landedFromAbove || (minOverlap === overlapTop && p.vy >= 0)) {
+        const impactVy = p.vy;
+        p.y = solid.y - p.height;
+
+        if (!prevGrounded && impactVy > 120) {
           p.landTimer = 0.16;
           p.scaleX = 1.28;
           p.scaleY = 0.74;
-          spawnLandingDust(p.x + p.width * 0.5, plat.y);
+          spawnLandingDust(p.x + p.width * 0.5, solid.y);
         }
-        // Subtle bounce on hard landings before settling
-        if (!prevGrounded && p.vy > 480) {
-          p.vy = -p.vy * physics.defaultRestitution;
+
+        // Safe landing detection
+        if (!prevGrounded && impactVy > 920) {
+          resetPlayer();
+          hudStatus.textContent = "Hard landing! Respawned safely at start.";
+          return;
+        } else if (!prevGrounded && impactVy > 480) {
+          p.vy = -impactVy * physics.defaultRestitution;
           p.grounded = false;
         } else {
           p.vy = 0;
           p.grounded = true;
         }
       } else if (minOverlap === overlapBottom && p.vy < 0) {
-        p.y = plat.y + plat.height;
+        p.y = solid.y + solid.height;
         p.vy = -p.vy * 0.2;
       } else if (minOverlap === overlapLeft) {
-        p.x = plat.x - p.width;
+        p.x = solid.x - p.width;
         p.vx = 0;
       } else if (minOverlap === overlapRight) {
-        p.x = plat.x + plat.width;
+        p.x = solid.x + solid.width;
         p.vx = 0;
+      }
+    }
+
+    // Hazard obstacle collisions (spikes)
+    for (const obs of obstacles) {
+      if (obs.type !== "spikes") continue;
+      const hitX = p.x < obs.x + obs.width - 4 && p.x + p.width > obs.x + 4;
+      const hitY = p.y < obs.y + obs.height && p.y + p.height > obs.y + 4;
+      if (hitX && hitY) {
+        resetPlayer();
+        hudStatus.textContent = "Hit spikes! Respawned safely at start.";
+        return;
       }
     }
 
@@ -660,6 +687,40 @@
     // Platforms & ground surfaces
     for (const p of platforms) {
       renderPlatform(p);
+    }
+
+    // Obstacles (solid crates & hazard spikes)
+    const obstacles = state.level.obstacles || [];
+    for (const obs of obstacles) {
+      if (obs.type === "spikes") {
+        const count = Math.max(2, Math.floor(obs.width / 12));
+        const spikeW = obs.width / count;
+        ctx.fillStyle = "#ef4444";
+        ctx.strokeStyle = "#7f1d1d";
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i < count; i++) {
+          const sx = obs.x + i * spikeW;
+          ctx.beginPath();
+          ctx.moveTo(sx, obs.y + obs.height);
+          ctx.lineTo(sx + spikeW * 0.5, obs.y);
+          ctx.lineTo(sx + spikeW, obs.y + obs.height);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else {
+        ctx.fillStyle = "#b45309";
+        ctx.strokeStyle = "#451a03";
+        ctx.lineWidth = 2;
+        ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+        ctx.strokeRect(obs.x, obs.y, obs.width, obs.height);
+        ctx.beginPath();
+        ctx.moveTo(obs.x, obs.y);
+        ctx.lineTo(obs.x + obs.width, obs.y + obs.height);
+        ctx.moveTo(obs.x + obs.width, obs.y);
+        ctx.lineTo(obs.x, obs.y + obs.height);
+        ctx.stroke();
+      }
     }
 
     // Draw springs
